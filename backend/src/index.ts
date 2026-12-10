@@ -6,6 +6,7 @@ import { authRouter } from './routes/auth';
 import { merchantsRouter } from './routes/merchants';
 import { paymentRequestsRouter } from './routes/paymentRequests';
 import { paymentsRouter } from './routes/payments';
+import { pricesRouter } from './routes/prices';
 import { SUPPORTED_TOKENS, store } from './store';
 
 /**
@@ -42,6 +43,7 @@ app.get('/config', (_req: Request, res: Response) => {
   });
 });
 
+app.use('/prices', pricesRouter);
 app.use('/auth', authRouter);
 app.use('/merchants', merchantsRouter);
 app.use('/payment-requests', paymentRequestsRouter);
@@ -58,9 +60,15 @@ app.use((err: Error, _req: Request, res: Response, _next: NextFunction) => {
   res.status(500).json({ error: 'Internal server error' });
 });
 
-app.listen(config.port, () => {
-  console.log(`SHARES PAY backend listening on :${config.port}`);
-  if (config.authSecret === 'dev-only-insecure-secret-change-me') {
-    console.warn('WARNING: AUTH_SECRET not set — using insecure dev secret');
-  }
-});
+// Exported for the Vercel serverless entry (backend/api/index.ts).
+// Local listen only when this file is run directly (npm start / dev).
+export default app;
+
+if (require.main === module) {
+  app.listen(config.port, () => {
+    console.log(`SHARES PAY backend listening on :${config.port}`);
+    if (config.authSecret === 'dev-only-insecure-secret-change-me') {
+      console.warn('WARNING: AUTH_SECRET not set — using insecure dev secret');
+    }
+  });
+}

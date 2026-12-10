@@ -8,11 +8,17 @@ import type { PriceQuote } from '../types';
  * be reached the caller gets an error and the UI shows an error state
  * with retry — never an invented number.
  *
- * Default: public API. If EXPO_PUBLIC_COINGECKO_API_KEY is set, requests
- * go to the Pro base URL with the key header. The key is never committed;
- * for a public production build route prices through the backend proxy
- * instead of embedding a key in the app bundle.
+ * Preferred path: the SHARES PAY backend price proxy
+ * (EXPO_PUBLIC_API_BASE_URL + /prices), which holds the owner's
+ * CoinGecko Analyst key server-side — the key never ships in the app.
+ * If the proxy is unset or unreachable, fall back to calling CoinGecko
+ * directly: public API by default, or the Pro base URL when
+ * EXPO_PUBLIC_COINGECKO_API_KEY is set for the owner's own build.
+ * A key must never be embedded in a public production build.
  */
+const API_BASE_URL = (
+  process.env.EXPO_PUBLIC_API_BASE_URL ?? 'https://shares-pay-api.vercel.app'
+).replace(/\/+$/, '');
 const PRO_KEY = process.env.EXPO_PUBLIC_COINGECKO_API_KEY;
 const BASE_URL = PRO_KEY
   ? 'https://pro-api.coingecko.com/api/v3'
@@ -57,6 +63,41 @@ export async function fetchTokenPrices(
     );
   }
 
+  // 1) Backend price proxy (key stays server-side). Any proxy failure
+  //    falls through to the direct CoinGecko path below.
+  if (API_BASE_URL) {
+    try {
+      const proxyRes = await fetch(`${API_BASE_URL}/prices`);
+      if (proxyRes.ok) {
+        const json = (await proxyRes.json()) as {
+          prices?: Record<string, { usd?: number; usd_24h_change?: number | null }>;
+          updatedAt?: string;
+        };
+        const fetchedAt = json.updatedAt ? Date.parse(json.updatedAt) : Date.now();
+        const quotes: Record<string, PriceQuote> = {};
+        for (const t of SUPPORTED_TOKENS) {
+          const row = json.prices?.[t.symbol];
+          if (row && typeof row.usd === 'number') {
+            quotes[t.symbol] = {
+              symbol: t.symbol,
+              priceUsd: row.usd,
+              change24hPct:
+                typeof row.usd_24h_change === 'number' ? row.usd_24h_change : null,
+              fetchedAt: Number.isFinite(fetchedAt) ? fetchedAt : Date.now(),
+            };
+          }
+        }
+        if (Object.keys(quotes).length > 0) {
+          cache = { at: Date.now(), quotes };
+          return quotes;
+        }
+      }
+    } catch {
+      // Proxy unreachable — direct CoinGecko fallback below.
+    }
+  }
+
+  // 2) Direct CoinGecko (public API, or Pro with owner's own-build key).
   const ids = SUPPORTED_TOKENS.map((t) => t.coingeckoId).join(',');
   const url =
     `${BASE_URL}/simple/price?ids=${encodeURIComponent(ids)}` +

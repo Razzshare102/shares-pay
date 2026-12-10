@@ -59,10 +59,21 @@ you to install the Android app. No fake wallet or balances are ever shown.
 - Default is the public API (no key). For your own build you may set
   `EXPO_PUBLIC_COINGECKO_API_KEY` in `.env` (see `.env.example`) to use
   the Pro base URL with the `x-cg-pro-api-key` header.
+- **Price proxy (recommended):** the backend exposes `GET /prices`
+  (`backend/src/routes/prices.ts`), a CoinGecko proxy with a 45s cache
+  and stale-on-error serving. When `EXPO_PUBLIC_API_BASE_URL` points at
+  the deployed backend, the app fetches prices from `<base>/prices`
+  first and falls back to direct CoinGecko only if the proxy fails.
+  The owner's CoinGecko Analyst key is set **only** as the
+  `COINGECKO_API_KEY` environment variable on the backend deployment
+  (e.g. Vercel project → Settings → Environment Variables) — never in
+  this repo and never in the app. With the key set, the proxy calls the
+  CoinGecko Pro API (`source: "coingecko-pro"`); without it, the proxy
+  uses the public API (`source: "coingecko-public"`). The key and
+  upstream headers are never returned to clients.
 - **Security:** an `EXPO_PUBLIC_*` key is embedded in the app bundle and
   can be extracted. Never ship a public production build with your key
-  inside — route price requests through the backend (`backend/`) as a
-  proxy and keep the key server-side.
+  inside — use the backend price proxy and keep the key server-side.
 
 ## Features
 

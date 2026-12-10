@@ -14,4 +14,8 @@ export const config = {
   usdcMint: 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v',
   supabaseUrl: process.env.SUPABASE_URL ?? '',
   supabaseServiceRoleKey: process.env.SUPABASE_SERVICE_ROLE_KEY ?? '',
+  // CoinGecko Analyst key for the /prices proxy. Server-side only:
+  // set it in the deployment environment (e.g. Vercel project env),
+  // never in the repo or the app. Empty = CoinGecko public API.
+  coingeckoApiKey: process.env.COINGECKO_API_KEY ?? '',
 };

@@ -17,8 +17,27 @@ npm run typecheck      # tsc --noEmit
 
 Health check: `GET http://localhost:8787/health`
 
+## Deploy on Vercel (serverless)
+
+`api/index.ts` exports the Express app as a Vercel function and
+`vercel.json` rewrites every route to it, so the backend deploys as its
+own Vercel project with **Root Directory = `backend`**. Set the env vars
+from `.env.example` in the Vercel project settings — in particular
+`COINGECKO_API_KEY` (the owner's CoinGecko Analyst key) goes there and
+nowhere else: never in the repo, never in the app. Then point the app at
+the deployment with `EXPO_PUBLIC_API_BASE_URL=https://<project>.vercel.app`.
+Local `npm start` still works (listen happens only when run directly).
+
 ## What it does
 
+- **CoinGecko price proxy** — `GET /prices` returns live USD prices +
+  24h change for SOL, USDC, USDT, JUP, RAY, BONK in one batched
+  CoinGecko `/simple/price` call (`GET /prices/:symbol` for one token).
+  With `COINGECKO_API_KEY` set server-side it uses the CoinGecko Pro API
+  (`source: "coingecko-pro"`); without it, the public API. 45s in-memory
+  cache, stale-on-error with `X-Price-Age-Seconds` / `X-Price-Stale`
+  headers, upstream 429 → stale or `503` with `Retry-After`. The API key
+  and upstream headers are never returned to clients.
 - **Wallet-signature auth** — `POST /auth/challenge` issues a one-time
   message, the wallet signs it (ed25519), `POST /auth/verify` checks the
   signature with tweetnacl against the wallet public key and returns an
@@ -56,6 +75,6 @@ See `.env.example`. Never commit a real `.env`.
 | `ADMIN_WALLETS` | Comma-separated admin Solana wallets |
 | `PLATFORM_FEE_PCT` | Platform fee percent (default 0.5) |
 | `SUPABASE_URL` / `SUPABASE_SERVICE_ROLE_KEY` | Production persistence |
-| `COINGECKO_API_KEY` | Optional server-side price checks |
+| `COINGECKO_API_KEY` | CoinGecko Analyst key for the `/prices` proxy (server-side only; empty = public API) |
 
 Full endpoint reference: `../docs/API.md`.
