@@ -41,7 +41,7 @@ function Segmented<T extends string>({
         >
           <Text
             style={{
-              color: value === o.value ? '#fff' : palette.text,
+              color: value === o.value ? palette.onPrimary : palette.text,
               fontWeight: '800',
               fontSize: 13,
             }}
@@ -124,7 +124,7 @@ export default function SecuritySettingsScreen({ navigation }: any) {
               >
                 <Text
                   style={{
-                    color: settings.defaultCurrency === c ? '#fff' : palette.text,
+                    color: settings.defaultCurrency === c ? palette.onPrimary : palette.text,
                     fontWeight: '700',
                     fontSize: 13,
                   }}

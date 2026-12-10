@@ -80,7 +80,7 @@ export default function TransactionHistoryScreen({ navigation }: any) {
               backgroundColor: filter === f ? palette.primary : palette.surfaceAlt,
             }}
           >
-            <Text style={{ color: filter === f ? '#fff' : palette.text, fontWeight: '700', fontSize: 13 }}>
+            <Text style={{ color: filter === f ? palette.onPrimary : palette.text, fontWeight: '700', fontSize: 13 }}>
               {f}
             </Text>
           </Pressable>

@@ -86,16 +86,18 @@ export function Button({
   disabled?: boolean;
   style?: ViewStyle;
 }) {
-  const { palette } = useApp();
+  const { palette, themeName } = useApp();
   const isDisabled = disabled || loading;
   const content = loading ? (
-    <ActivityIndicator color={variant === 'primary' ? '#fff' : palette.primary} />
+    <ActivityIndicator
+      color={variant === 'primary' ? palette.onPrimary : palette.primary}
+    />
   ) : (
     <Text
       style={{
         color:
           variant === 'primary'
-            ? '#fff'
+            ? palette.onPrimary
             : variant === 'danger'
               ? palette.danger
               : palette.primary,
@@ -115,6 +117,18 @@ export function Button({
     opacity: isDisabled ? 0.55 : 1,
   };
   if (variant === 'primary') {
+    // Dark wallet theme: solid lime. Light theme: brand gradient.
+    if (themeName === 'dark') {
+      return (
+        <Pressable
+          onPress={onPress}
+          disabled={isDisabled}
+          style={[base, { backgroundColor: palette.accent }, style]}
+        >
+          {content}
+        </Pressable>
+      );
+    }
     return (
       <Pressable onPress={onPress} disabled={isDisabled} style={style}>
         <LinearGradient
@@ -233,19 +247,33 @@ export function TokenRow({
   rightText?: string;
 }) {
   const { palette } = useApp();
+  const changeColor =
+    change24hPct === null || change24hPct === undefined
+      ? palette.textMuted
+      : change24hPct >= 0
+        ? palette.success
+        : palette.danger;
   const inner = (
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
       <TokenAvatar token={token} />
       <View style={{ flex: 1 }}>
-        <Text style={{ color: palette.text, fontWeight: '700', fontSize: 16 }}>
-          {token.symbol}
-        </Text>
-        <Text style={{ color: palette.textMuted, fontSize: 13 }}>
-          {token.name}
-          {priceUsd !== undefined ? ` · ${formatUsd(priceUsd, priceUsd < 0.01 ? 6 : 2)}` : ''}
-          {change24hPct !== null && change24hPct !== undefined
-            ? ` · ${change24hPct >= 0 ? '+' : ''}${change24hPct.toFixed(2)}%`
-            : ''}
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
+          <Text style={{ color: palette.text, fontWeight: '800', fontSize: 16 }}>
+            {token.symbol}
+          </Text>
+          <Text style={{ color: palette.accent, fontSize: 12, fontWeight: '900' }}>✓</Text>
+        </View>
+        <Text style={{ fontSize: 13 }}>
+          <Text style={{ color: palette.textMuted }}>
+            {priceUsd !== undefined
+              ? formatUsd(priceUsd, priceUsd < 0.01 ? 6 : priceUsd < 1 ? 4 : 2)
+              : token.name}
+          </Text>
+          {change24hPct !== null && change24hPct !== undefined ? (
+            <Text style={{ color: changeColor, fontWeight: '700' }}>
+              {`  ${change24hPct >= 0 ? '+' : ''}${change24hPct.toFixed(2)}%`}
+            </Text>
+          ) : null}
         </Text>
       </View>
       <View style={{ alignItems: 'flex-end' }}>
@@ -253,18 +281,20 @@ export function TokenRow({
           <Text style={{ color: palette.primary, fontWeight: '700' }}>{rightText}</Text>
         ) : amount !== undefined ? (
           <>
-            <Text style={{ color: palette.text, fontWeight: '700' }}>
+            <Text style={{ color: palette.text, fontWeight: '800', fontSize: 16 }}>
+              {priceUsd !== undefined ? formatUsd(amount * priceUsd) : '—'}
+            </Text>
+            <Text style={{ color: palette.textMuted, fontSize: 13 }}>
               {formatTokenAmount(amount)}
             </Text>
-            {priceUsd !== undefined ? (
-              <Text style={{ color: palette.textMuted, fontSize: 13 }}>
-                {formatUsd(amount * priceUsd)}
-              </Text>
-            ) : null}
           </>
-        ) : null}
+        ) : (
+          <Text style={{ color: palette.textMuted, fontSize: 16 }}>—</Text>
+        )}
         {selected ? (
-          <Text style={{ color: palette.success, fontWeight: '800' }}>✓ Selected</Text>
+          <Text style={{ color: palette.success, fontWeight: '800', fontSize: 12 }}>
+            ✓ Selected
+          </Text>
         ) : null}
       </View>
     </View>
@@ -279,7 +309,7 @@ export function TokenRow({
         borderRadius: RADIUS.card,
         backgroundColor: selected ? palette.surfaceAlt : 'transparent',
         borderWidth: selected ? 1 : 0,
-        borderColor: palette.primary,
+        borderColor: palette.accent,
       }}
     >
       {inner}

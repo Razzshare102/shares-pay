@@ -58,9 +58,9 @@ export default function PayScreen({ navigation }: any) {
               gap: 8,
             }}
           >
-            <Text style={{ color: '#fff', fontSize: 40, fontWeight: '900' }}>▣</Text>
-            <Text style={{ color: '#fff', fontWeight: '800', fontSize: 16 }}>Scan QR</Text>
-            <Text style={{ color: '#DCE6FF', fontSize: 12, textAlign: 'center' }}>
+            <Text style={{ color: palette.onPrimary, fontSize: 40, fontWeight: '900' }}>▣</Text>
+            <Text style={{ color: palette.onPrimary, fontWeight: '800', fontSize: 16 }}>Scan QR</Text>
+            <Text style={{ color: palette.onPrimary, opacity: 0.75, fontSize: 12, textAlign: 'center' }}>
               Merchant payment code
             </Text>
           </Pressable>

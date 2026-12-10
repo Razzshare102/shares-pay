@@ -1,21 +1,109 @@
 import React from 'react';
-import { Pressable, RefreshControl, ScrollView, Text, View } from 'react-native';
-import { LinearGradient } from 'expo-linear-gradient';
+import {
+  Pressable,
+  RefreshControl,
+  ScrollView,
+  Share,
+  Text,
+  View,
+} from 'react-native';
+import Svg, {
+  Defs,
+  LinearGradient as SvgGradient,
+  Path,
+  Stop,
+} from 'react-native-svg';
 import {
   Button,
   Card,
   EmptyState,
   ErrorBanner,
-  Logo,
   PriceStatus,
   TokenRow,
 } from '../components/ui';
 import { SUPPORTED_TOKENS } from '../data/tokens';
+import { fetchTokenChart, type ChartPoint } from '../services/coingecko';
 import { useApp } from '../store/AppStore';
-import { BRAND, RADIUS, SPACING } from '../theme';
+import { SPACING } from '../theme';
 import { formatDateTime, formatTokenAmount, formatUsd, shortAddress } from '../utils/format';
 
-function QuickAction({
+/** Smooth (Catmull-Rom → cubic Bézier) path through chart points. */
+function smoothPath(pts: { x: number; y: number }[]): string {
+  if (pts.length < 2) return '';
+  let d = `M ${pts[0].x} ${pts[0].y}`;
+  for (let i = 0; i < pts.length - 1; i++) {
+    const p0 = pts[Math.max(0, i - 1)];
+    const p1 = pts[i];
+    const p2 = pts[i + 1];
+    const p3 = pts[Math.min(pts.length - 1, i + 2)];
+    const c1x = p1.x + (p2.x - p0.x) / 6;
+    const c1y = p1.y + (p2.y - p0.y) / 6;
+    const c2x = p2.x - (p3.x - p1.x) / 6;
+    const c2y = p2.y - (p3.y - p1.y) / 6;
+    d += ` C ${c1x} ${c1y}, ${c2x} ${c2y}, ${p2.x} ${p2.y}`;
+  }
+  return d;
+}
+
+/**
+ * Real 24h price chart (CoinGecko via backend proxy). Renders nothing
+ * when data is unavailable — never an invented curve.
+ */
+function PriceChart({ symbol, refreshKey }: { symbol: string; refreshKey: number }) {
+  const { palette } = useApp();
+  const [points, setPoints] = React.useState<ChartPoint[] | null>(null);
+  const [width, setWidth] = React.useState(0);
+  const height = 120;
+
+  React.useEffect(() => {
+    let cancelled = false;
+    setPoints(null);
+    fetchTokenChart(symbol)
+      .then((pts) => {
+        if (!cancelled) setPoints(pts);
+      })
+      .catch(() => {
+        if (!cancelled) setPoints(null);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [symbol, refreshKey]);
+
+  if (!points || points.length < 2) return null;
+
+  const prices = points.map((p) => p.p);
+  const min = Math.min(...prices);
+  const max = Math.max(...prices);
+  const range = max - min || max * 0.01 || 1;
+  const pad = range * 0.15;
+  const up = prices[prices.length - 1] >= prices[0];
+  const line = up ? palette.accent : palette.danger;
+  const w = width || 320;
+  const coords = points.map((p, i) => ({
+    x: (i / (points.length - 1)) * w,
+    y: 6 + (1 - (p.p - (min - pad)) / (range + pad * 2)) * (height - 12),
+  }));
+  const linePath = smoothPath(coords);
+  const areaPath = `${linePath} L ${w} ${height} L 0 ${height} Z`;
+
+  return (
+    <View onLayout={(e) => setWidth(e.nativeEvent.layout.width)}>
+      <Svg width={w} height={height}>
+        <Defs>
+          <SvgGradient id="chartFill" x1="0" y1="0" x2="0" y2="1">
+            <Stop offset="0" stopColor={line} stopOpacity={0.35} />
+            <Stop offset="1" stopColor={line} stopOpacity={0} />
+          </SvgGradient>
+        </Defs>
+        <Path d={areaPath} fill="url(#chartFill)" />
+        <Path d={linePath} stroke={line} strokeWidth={2.5} fill="none" />
+      </Svg>
+    </View>
+  );
+}
+
+function CircleAction({
   icon,
   label,
   onPress,
@@ -26,22 +114,24 @@ function QuickAction({
 }) {
   const { palette } = useApp();
   return (
-    <Pressable onPress={onPress} style={{ flex: 1, alignItems: 'center', gap: 6 }}>
-      <LinearGradient
-        colors={[...BRAND.gradient]}
-        start={{ x: 0, y: 0 }}
-        end={{ x: 1, y: 1 }}
+    <Pressable onPress={onPress} style={{ flex: 1, alignItems: 'center', gap: 8 }}>
+      <View
         style={{
-          width: 56,
-          height: 56,
-          borderRadius: 20,
+          width: 64,
+          height: 64,
+          borderRadius: 32,
+          backgroundColor: palette.surface,
+          borderWidth: 1,
+          borderColor: palette.border,
           alignItems: 'center',
           justifyContent: 'center',
         }}
       >
-        <Text style={{ color: '#fff', fontSize: 24, fontWeight: '900' }}>{icon}</Text>
-      </LinearGradient>
-      <Text style={{ color: palette.text, fontWeight: '700', fontSize: 13 }}>{label}</Text>
+        <Text style={{ color: palette.accent, fontSize: 26, fontWeight: '900' }}>
+          {icon}
+        </Text>
+      </View>
+      <Text style={{ color: palette.text, fontWeight: '700', fontSize: 14 }}>{label}</Text>
     </Pressable>
   );
 }
@@ -59,70 +149,168 @@ export default function HomeScreen({ navigation }: any) {
     refreshBalances,
   } = useApp();
   const [refreshing, setRefreshing] = React.useState(false);
-  const sol = prices.SOL;
+  const [chartSymbol, setChartSymbol] = React.useState('SOL');
+  const [chartRefreshKey, setChartRefreshKey] = React.useState(0);
 
   const onRefresh = async () => {
     setRefreshing(true);
     await Promise.all([refreshPrices(true), refreshBalances()]);
+    setChartRefreshKey((k) => k + 1);
     setRefreshing(false);
   };
+
+  // Real weighted 24h change of connected holdings (value × token change).
+  let changeUsd: number | null = null;
+  let changePct: number | null = null;
+  if (wallet.connected && totalUsd > 0) {
+    let delta = 0;
+    let covered = 0;
+    for (const t of SUPPORTED_TOKENS) {
+      const amount = balances[t.symbol] ?? 0;
+      const quote = prices[t.symbol];
+      if (amount > 0 && quote && quote.change24hPct !== null) {
+        const value = amount * quote.priceUsd;
+        delta += (value * quote.change24hPct) / (100 + quote.change24hPct);
+        covered += value;
+      }
+    }
+    if (covered > 0) {
+      changeUsd = delta;
+      changePct = (delta / (totalUsd - delta)) * 100;
+    }
+  }
+  const chartQuote = prices[chartSymbol];
+  const balanceText = formatUsd(wallet.connected ? totalUsd : 0);
+  const [balanceWhole, balanceCents] = balanceText.split('.');
 
   return (
     <ScrollView
       style={{ flex: 1, backgroundColor: palette.background }}
-      contentContainerStyle={{ padding: SPACING.md, gap: SPACING.md, paddingBottom: SPACING.xl }}
-      refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => void onRefresh()} />}
+      contentContainerStyle={{
+        paddingHorizontal: SPACING.md,
+        paddingTop: SPACING.md,
+        gap: SPACING.md,
+        paddingBottom: SPACING.xl,
+      }}
+      refreshControl={
+        <RefreshControl
+          refreshing={refreshing}
+          onRefresh={() => void onRefresh()}
+          tintColor={palette.accent}
+        />
+      }
     >
-      <Logo size={40} />
-
-      <LinearGradient
-        colors={[BRAND.navy, '#1D2C57', BRAND.purple]}
-        start={{ x: 0, y: 0 }}
-        end={{ x: 1, y: 1 }}
-        style={{ borderRadius: RADIUS.card, padding: SPACING.lg, gap: 6 }}
-      >
-        <Text style={{ color: '#AABEFF', fontSize: 13, fontWeight: '700' }}>
-          Your Money. Your Tokens. One Payment App.
+      {/* Header: avatar + wallet label, search / settings */}
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+        <View
+          style={{
+            width: 40,
+            height: 40,
+            borderRadius: 20,
+            backgroundColor: palette.accent,
+            alignItems: 'center',
+            justifyContent: 'center',
+          }}
+        >
+          <Text style={{ color: palette.onPrimary, fontWeight: '900', fontSize: 18 }}>S</Text>
+        </View>
+        <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+          <Text style={{ color: palette.text, fontWeight: '800', fontSize: 18 }}>
+            {wallet.connected
+              ? (wallet.label ?? 'Wallet')
+              : 'SHARES PAY'}
+          </Text>
+          {wallet.connected && wallet.address ? (
+            <Pressable
+              onPress={() => void Share.share({ message: wallet.address as string })}
+              hitSlop={8}
+            >
+              <Text style={{ color: palette.textMuted, fontSize: 15 }}>⧉</Text>
+            </Pressable>
+          ) : null}
+        </View>
+        <Pressable onPress={() => navigation.navigate('TokenSelection')} hitSlop={8}>
+          <Text style={{ color: palette.text, fontSize: 22 }}>⌕</Text>
+        </Pressable>
+        <Pressable onPress={() => navigation.navigate('Profile')} hitSlop={8}>
+          <Text style={{ color: palette.text, fontSize: 22 }}>⚙</Text>
+        </Pressable>
+      </View>
+      {wallet.connected && wallet.address ? (
+        <Text style={{ color: palette.textMuted, fontSize: 13, marginTop: -8 }}>
+          {shortAddress(wallet.address, 6)} · Solana mainnet
         </Text>
-        {wallet.connected && wallet.address ? (
-          <>
-            <Text style={{ color: '#fff', fontSize: 36, fontWeight: '900' }}>
-              {formatUsd(totalUsd)}
+      ) : null}
+
+      {/* Balance block */}
+      <View style={{ gap: 2 }}>
+        <Text style={{ color: palette.text, fontSize: 52, fontWeight: '900' }}>
+          {balanceWhole}
+          <Text style={{ color: palette.textMuted }}>.{balanceCents ?? '00'}</Text>
+        </Text>
+        {wallet.connected ? (
+          changeUsd !== null && changePct !== null ? (
+            <Text style={{ fontSize: 16 }}>
+              <Text style={{ color: palette.textMuted }}>24h: </Text>
+              <Text
+                style={{
+                  color: changeUsd >= 0 ? palette.success : palette.danger,
+                  fontWeight: '800',
+                }}
+              >
+                {changeUsd >= 0 ? '+' : '-'}
+                {formatUsd(Math.abs(changeUsd))} ({changePct >= 0 ? '+' : ''}
+                {changePct.toFixed(2)}%)
+              </Text>
             </Text>
-            <Text style={{ color: '#C9D4F5', fontSize: 13 }}>
-              {wallet.label ?? 'Wallet'} · {shortAddress(wallet.address, 6)}
+          ) : (
+            <Text style={{ color: palette.textMuted, fontSize: 14 }}>
+              24h change unavailable until prices load
             </Text>
-          </>
+          )
         ) : (
-          <>
-            <Text style={{ color: '#fff', fontSize: 24, fontWeight: '900' }}>
-              No wallet connected
+          <Pressable onPress={() => navigation.navigate('WalletConnection')}>
+            <Text style={{ fontSize: 16 }}>
+              <Text style={{ color: palette.accent, fontWeight: '800' }}>
+                Connect wallet ›
+              </Text>
+              <Text style={{ color: palette.textMuted }}>
+                {'  '}to see your real balance
+              </Text>
             </Text>
-            <Text style={{ color: '#C9D4F5', fontSize: 13 }}>
-              Connect Phantom or Solflare to see your real on-chain balance.
-              Live market prices below work without a wallet.
-            </Text>
-          </>
+          </Pressable>
         )}
-        {sol ? (
-          <Text style={{ color: '#fff', fontSize: 14, fontWeight: '700', marginTop: 4 }}>
-            SOL {formatUsd(sol.priceUsd)}
-            {sol.change24hPct !== null
-              ? `  ${sol.change24hPct >= 0 ? '▲' : '▼'} ${Math.abs(sol.change24hPct).toFixed(2)}% (24h)`
+      </View>
+
+      {/* Real 24h chart for the selected token */}
+      <View>
+        <PriceChart symbol={chartSymbol} refreshKey={chartRefreshKey} />
+        {chartQuote ? (
+          <Text style={{ color: palette.textMuted, fontSize: 12, marginTop: 4 }}>
+            {chartSymbol} {formatUsd(chartQuote.priceUsd, chartQuote.priceUsd < 0.01 ? 6 : 2)}
+            {chartQuote.change24hPct !== null
+              ? ` · ${chartQuote.change24hPct >= 0 ? '+' : ''}${chartQuote.change24hPct.toFixed(2)}% 24h`
               : ''}
-            {'  · CoinGecko'}
+            {' · CoinGecko'}
           </Text>
         ) : null}
-      </LinearGradient>
+      </View>
 
-      <Card>
-        <View style={{ flexDirection: 'row' }}>
-          <QuickAction icon="⚡" label="Quick Pay" onPress={() => navigation.navigate('Pay')} />
-          <QuickAction icon="▣" label="Scan QR" onPress={() => navigation.navigate('QRScanner')} />
-          <QuickAction icon="↗" label="Send" onPress={() => navigation.navigate('SendMoney')} />
-          <QuickAction icon="↙" label="Receive" onPress={() => navigation.navigate('ReceiveMoney')} />
-        </View>
-      </Card>
+      {/* Circular actions */}
+      <View style={{ flexDirection: 'row', paddingVertical: 4 }}>
+        <CircleAction icon="⚡" label="Pay" onPress={() => navigation.navigate('Pay')} />
+        <CircleAction icon="↗" label="Send" onPress={() => navigation.navigate('SendMoney')} />
+        <CircleAction
+          icon="↙"
+          label="Receive"
+          onPress={() => navigation.navigate('ReceiveMoney')}
+        />
+        <CircleAction
+          icon="▣"
+          label="Merchant"
+          onPress={() => navigation.navigate('MerchantDashboard')}
+        />
+      </View>
 
       {!wallet.connected ? (
         <Card style={{ gap: 8 }}>
@@ -144,11 +332,29 @@ export default function HomeScreen({ navigation }: any) {
         <ErrorBanner message={balancesError} onRetry={() => void refreshBalances()} />
       ) : null}
 
-      <Card>
-        <Text style={{ color: palette.text, fontWeight: '800', fontSize: 17, marginBottom: 8 }}>
-          {wallet.connected ? 'Tokens' : 'Live market'}
-        </Text>
-        <PriceStatus />
+      {/* Tokens */}
+      <View>
+        <View
+          style={{
+            flexDirection: 'row',
+            justifyContent: 'space-between',
+            alignItems: 'baseline',
+            borderBottomWidth: 2,
+            borderBottomColor: palette.accent,
+            paddingBottom: 8,
+          }}
+        >
+          <Text style={{ color: palette.text, fontWeight: '800', fontSize: 18 }}>Tokens</Text>
+          <Text style={{ color: palette.textMuted, fontSize: 14 }}>
+            Holdings:{' '}
+            <Text style={{ color: palette.text, fontWeight: '800' }}>
+              {wallet.connected ? formatUsd(totalUsd) : '—'}
+            </Text>
+          </Text>
+        </View>
+        <View style={{ marginTop: 10 }}>
+          <PriceStatus />
+        </View>
         {SUPPORTED_TOKENS.map((t) => (
           <TokenRow
             key={t.symbol}
@@ -156,17 +362,21 @@ export default function HomeScreen({ navigation }: any) {
             amount={wallet.connected ? (balances[t.symbol] ?? 0) : undefined}
             priceUsd={prices[t.symbol]?.priceUsd}
             change24hPct={prices[t.symbol]?.change24hPct}
-            onPress={() => navigation.navigate('WalletBalance')}
+            selected={chartSymbol === t.symbol}
+            onPress={() => setChartSymbol(t.symbol)}
           />
         ))}
-      </Card>
+      </View>
 
-      <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+      {/* Recent transactions */}
+      <View
+        style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}
+      >
         <Text style={{ color: palette.text, fontWeight: '800', fontSize: 17 }}>
           Recent transactions
         </Text>
         <Pressable onPress={() => navigation.navigate('Activity')}>
-          <Text style={{ color: palette.primary, fontWeight: '700' }}>See all</Text>
+          <Text style={{ color: palette.accent, fontWeight: '700' }}>See all</Text>
         </Pressable>
       </View>
       {history.length === 0 ? (

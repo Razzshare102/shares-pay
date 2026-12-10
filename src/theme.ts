@@ -9,6 +9,9 @@ export const BRAND = {
   gradient: ['#3867F5', '#8067FF'] as const,
 };
 
+/** Lime accent of the dark wallet theme (reference design, Dec 2026). */
+export const LIME = '#B9F73C';
+
 export interface Palette {
   background: string;
   surface: string;
@@ -17,6 +20,8 @@ export interface Palette {
   textMuted: string;
   border: string;
   primary: string;
+  /** Accent for active states, chart line, highlights. */
+  accent: string;
   purple: string;
   navy: string;
   success: string;
@@ -33,6 +38,7 @@ export const LIGHT: Palette = {
   textMuted: '#5B6B8C',
   border: '#E2E7F3',
   primary: BRAND.blue,
+  accent: BRAND.blue,
   purple: BRAND.purple,
   navy: BRAND.navy,
   success: '#0E9F6E',
@@ -41,20 +47,26 @@ export const LIGHT: Palette = {
   onPrimary: '#FFFFFF',
 };
 
+/**
+ * Dark wallet theme — the default inner-page look: near-black green-tinted
+ * background, lime accent, white/gray text, rounded dark cards.
+ * Brand blue/purple remain on splash/onboarding/logo only.
+ */
 export const DARK: Palette = {
-  background: '#0B1226',
-  surface: '#141F3D',
-  surfaceAlt: '#1B294D',
+  background: '#0A0C0A',
+  surface: '#161916',
+  surfaceAlt: '#1E211C',
   text: '#FFFFFF',
-  textMuted: '#9FB0D0',
-  border: '#26355E',
-  primary: BRAND.blue,
+  textMuted: '#9AA39B',
+  border: '#23261F',
+  primary: LIME,
+  accent: LIME,
   purple: BRAND.purple,
   navy: BRAND.navy,
-  success: '#34D399',
-  danger: '#F87171',
+  success: '#7FE36B',
+  danger: '#FF6B6B',
   warning: '#FBBF24',
-  onPrimary: '#FFFFFF',
+  onPrimary: '#0A0C0A',
 };
 
 export function paletteFor(theme: ThemeName): Palette {

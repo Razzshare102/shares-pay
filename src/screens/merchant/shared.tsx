@@ -106,7 +106,7 @@ export function ChipRow({
         >
           <Text
             style={{
-              color: value === option ? '#fff' : palette.text,
+              color: value === option ? palette.onPrimary : palette.text,
               fontWeight: '700',
               fontSize: 13,
             }}

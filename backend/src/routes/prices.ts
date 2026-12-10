@@ -184,3 +184,114 @@ pricesRouter.get('/:symbol', async (req: Request, res: Response) => {
     updatedAt: result.payload.updatedAt,
   });
 });
+
+/**
+ * GET /chart/:symbol — real 24h price history for one supported token,
+ * proxied from CoinGecko /coins/{id}/market_chart (Analyst key server-side
+ * when configured, public API otherwise). Cached 5 minutes per symbol;
+ * stale cache is served on upstream failure. Points are downsampled to
+ * at most ~96 for a smooth mobile chart. No data is ever fabricated:
+ * with nothing cached and upstream down, the response is 503.
+ */
+export const chartRouter = Router();
+
+const CHART_CACHE_TTL_MS = 5 * 60_000;
+const CHART_MAX_POINTS = 96;
+
+interface ChartPoint {
+  t: number;
+  p: number;
+}
+
+interface ChartPayload {
+  symbol: string;
+  points: ChartPoint[];
+  source: PricePayload['source'];
+  updatedAt: string;
+}
+
+const chartCache = new Map<string, { at: number; payload: ChartPayload }>();
+
+async function fetchChartUpstream(
+  symbol: string,
+  coingeckoId: string,
+): Promise<ChartPayload> {
+  const { base, source, headers } = upstream();
+  const url =
+    `${base}/coins/${encodeURIComponent(coingeckoId)}/market_chart` +
+    `?vs_currency=usd&days=1`;
+  const res = await fetch(url, { headers });
+  if (res.status === 429) {
+    const retryHeader = Number(res.headers.get('retry-after'));
+    const retryAfterSec =
+      Number.isFinite(retryHeader) && retryHeader > 0 ? retryHeader : 60;
+    rateLimitedUntil = Date.now() + retryAfterSec * 1000;
+    throw Object.assign(new Error('CoinGecko rate limit'), {
+      status: 429,
+      retryAfterSec,
+    });
+  }
+  if (!res.ok) {
+    throw Object.assign(new Error(`CoinGecko HTTP ${res.status}`), {
+      status: res.status,
+    });
+  }
+  const json = (await res.json()) as { prices?: [number, number][] };
+  const raw = (json.prices ?? []).filter(
+    (row): row is [number, number] =>
+      Array.isArray(row) &&
+      typeof row[0] === 'number' &&
+      typeof row[1] === 'number' &&
+      row[1] > 0,
+  );
+  if (raw.length < 2) {
+    throw Object.assign(new Error('CoinGecko returned no chart data'), {
+      status: 502,
+    });
+  }
+  const step = Math.max(1, Math.ceil(raw.length / CHART_MAX_POINTS));
+  const points: ChartPoint[] = [];
+  for (let i = 0; i < raw.length; i += step) {
+    points.push({ t: raw[i][0], p: raw[i][1] });
+  }
+  const last = raw[raw.length - 1];
+  if (points[points.length - 1].t !== last[0]) {
+    points.push({ t: last[0], p: last[1] });
+  }
+  return { symbol, points, source, updatedAt: new Date().toISOString() };
+}
+
+chartRouter.get('/:symbol', async (req: Request, res: Response) => {
+  const symbol = String(req.params.symbol ?? '').toUpperCase();
+  const token = SUPPORTED_TOKENS.find((t) => t.symbol === symbol);
+  if (!token) {
+    res.status(404).json({ error: `Unsupported token: ${symbol}` });
+    return;
+  }
+  const now = Date.now();
+  const cached = chartCache.get(symbol);
+  if (cached && now - cached.at < CHART_CACHE_TTL_MS) {
+    setAgeHeaders(res, cached.at, false);
+    res.json(cached.payload);
+    return;
+  }
+  if (now < rateLimitedUntil && cached) {
+    setAgeHeaders(res, cached.at, true);
+    res.json(cached.payload);
+    return;
+  }
+  try {
+    const payload = await fetchChartUpstream(symbol, token.coingeckoId);
+    chartCache.set(symbol, { at: Date.now(), payload });
+    setAgeHeaders(res, Date.now(), false);
+    res.json(payload);
+  } catch (err) {
+    if (cached) {
+      setAgeHeaders(res, cached.at, true);
+      res.json(cached.payload);
+      return;
+    }
+    const e = err as { status?: number; retryAfterSec?: number };
+    sendUnavailable(res, e.status === 429 ? (e.retryAfterSec ?? 60) : null);
+  }
+});

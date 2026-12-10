@@ -155,3 +155,69 @@ export async function fetchTokenPrices(
   cache = { at: fetchedAt, quotes };
   return quotes;
 }
+
+export interface ChartPoint {
+  t: number;
+  p: number;
+}
+
+const chartCache = new Map<string, { at: number; points: ChartPoint[] }>();
+const CHART_CACHE_TTL_MS = 5 * 60_000;
+
+/**
+ * Real 24h price history for one token (Home chart). Preferred path is the
+ * backend proxy (/chart/:symbol, Analyst key server-side); falls back to
+ * CoinGecko market_chart directly. Throws on failure — the UI hides the
+ * chart rather than drawing an invented curve.
+ */
+export async function fetchTokenChart(symbol: string): Promise<ChartPoint[]> {
+  const token = SUPPORTED_TOKENS.find((t) => t.symbol === symbol);
+  if (!token) throw new PriceFetchError('empty', `Unsupported token: ${symbol}`);
+  const now = Date.now();
+  const cached = chartCache.get(symbol);
+  if (cached && now - cached.at < CHART_CACHE_TTL_MS) return cached.points;
+
+  if (API_BASE_URL) {
+    try {
+      const res = await fetch(`${API_BASE_URL}/chart/${symbol}`);
+      if (res.ok) {
+        const json = (await res.json()) as { points?: ChartPoint[] };
+        const points = (json.points ?? []).filter(
+          (pt) => typeof pt?.t === 'number' && typeof pt?.p === 'number' && pt.p > 0,
+        );
+        if (points.length >= 2) {
+          chartCache.set(symbol, { at: Date.now(), points });
+          return points;
+        }
+      }
+    } catch {
+      // Proxy unreachable — direct CoinGecko fallback below.
+    }
+  }
+
+  let res: Response;
+  try {
+    res = await fetch(
+      `${BASE_URL}/coins/${encodeURIComponent(token.coingeckoId)}/market_chart?vs_currency=usd&days=1`,
+      { headers: PRO_KEY ? { 'x-cg-pro-api-key': PRO_KEY } : undefined },
+    );
+  } catch {
+    throw new PriceFetchError('network', 'Could not reach CoinGecko for chart data.');
+  }
+  if (!res.ok) {
+    throw new PriceFetchError('http', `CoinGecko chart failed (HTTP ${res.status})`);
+  }
+  const json = (await res.json()) as { prices?: [number, number][] };
+  const raw = (json.prices ?? []).filter(
+    (row): row is [number, number] =>
+      Array.isArray(row) && typeof row[0] === 'number' && typeof row[1] === 'number' && row[1] > 0,
+  );
+  if (raw.length < 2) {
+    throw new PriceFetchError('empty', 'CoinGecko returned no chart data.');
+  }
+  const step = Math.max(1, Math.ceil(raw.length / 96));
+  const points: ChartPoint[] = [];
+  for (let i = 0; i < raw.length; i += step) points.push({ t: raw[i][0], p: raw[i][1] });
+  chartCache.set(symbol, { at: Date.now(), points });
+  return points;
+}

@@ -33,7 +33,9 @@ export interface Settings {
 }
 
 export const DEFAULT_SETTINGS: Settings = {
-  theme: 'system',
+  // Dark wallet theme is the default inner-page look; light/system remain
+  // selectable in Security settings.
+  theme: 'dark',
   defaultCurrency: 'BDT',
   notificationsEnabled: true,
 };

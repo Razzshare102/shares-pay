@@ -55,7 +55,7 @@ export default function ProfileScreen({ navigation }: any) {
               justifyContent: 'center',
             }}
           >
-            <Text style={{ color: '#fff', fontWeight: '900', fontSize: 24 }}>S</Text>
+            <Text style={{ color: palette.onPrimary, fontWeight: '900', fontSize: 24 }}>S</Text>
           </View>
           <View style={{ flex: 1, gap: 2 }}>
             <Text style={{ color: palette.text, fontWeight: '900', fontSize: 20 }}>

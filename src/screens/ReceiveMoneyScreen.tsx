@@ -121,7 +121,7 @@ export default function ReceiveMoneyScreen({ navigation }: any) {
                   backgroundColor: currency === c ? palette.primary : palette.surfaceAlt,
                 }}
               >
-                <Text style={{ color: currency === c ? '#fff' : palette.text, fontWeight: '700', fontSize: 13 }}>
+                <Text style={{ color: currency === c ? palette.onPrimary : palette.text, fontWeight: '700', fontSize: 13 }}>
                   {c}
                 </Text>
               </Pressable>

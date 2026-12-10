@@ -6,7 +6,7 @@ import { authRouter } from './routes/auth';
 import { merchantsRouter } from './routes/merchants';
 import { paymentRequestsRouter } from './routes/paymentRequests';
 import { paymentsRouter } from './routes/payments';
-import { pricesRouter } from './routes/prices';
+import { chartRouter, pricesRouter } from './routes/prices';
 import { SUPPORTED_TOKENS, store } from './store';
 
 /**
@@ -44,6 +44,7 @@ app.get('/config', (_req: Request, res: Response) => {
 });
 
 app.use('/prices', pricesRouter);
+app.use('/chart', chartRouter);
 app.use('/auth', authRouter);
 app.use('/merchants', merchantsRouter);
 app.use('/payment-requests', paymentRequestsRouter);
