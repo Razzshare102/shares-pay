@@ -99,7 +99,7 @@ export default function MerchantQRScreen({ navigation, route }: any) {
               opacity: expired || paid ? 0.35 : 1,
             }}
           >
-            <QRCode value={payload} size={220} />
+            <QRCode value={payload} size={240} ecl="M" />
           </View>
           <Text
             style={{

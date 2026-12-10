@@ -46,16 +46,38 @@ export function createPaymentRequest(params: {
  * open it; no private information is included.
  */
 export function encodePaymentPayload(req: PaymentRequest): string {
-  const qs = new URLSearchParams({
-    ref: req.reference,
-    merchant: req.merchantName,
-    wallet: req.merchantWallet,
-    amount: String(req.fiatAmount),
-    currency: req.fiatCurrency,
-    desc: req.description,
-    exp: String(req.expiresAt),
-  });
-  return `sharespay://pay?${qs.toString()}`;
+  // Manual query encoding: Hermes/RN URLSearchParams record-constructor and
+  // custom-scheme URL parsing are unreliable, so the QR codec avoids both.
+  const fields: Array<[string, string]> = [
+    ['ref', req.reference],
+    ['merchant', req.merchantName],
+    ['wallet', req.merchantWallet],
+    ['amount', String(req.fiatAmount)],
+    ['currency', req.fiatCurrency],
+    ['desc', req.description],
+    ['exp', String(req.expiresAt)],
+  ];
+  const qs = fields
+    .map(([k, v]) => `${k}=${encodeURIComponent(v)}`)
+    .join('&');
+  return `sharespay://pay?${qs}`;
+}
+
+function parseQueryString(qs: string): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const pair of qs.split('&')) {
+    if (!pair) continue;
+    const eq = pair.indexOf('=');
+    const rawKey = eq === -1 ? pair : pair.slice(0, eq);
+    const rawVal = eq === -1 ? '' : pair.slice(eq + 1);
+    try {
+      // '+' means space in payloads encoded by older URLSearchParams builds.
+      out[decodeURIComponent(rawKey)] = decodeURIComponent(rawVal.replace(/\+/g, ' '));
+    } catch {
+      out[rawKey] = rawVal;
+    }
+  }
+  return out;
 }
 
 export function decodePaymentPayload(raw: string): PaymentRequest | null {
@@ -77,22 +99,22 @@ export function decodePaymentPayload(raw: string): PaymentRequest | null {
       }
       return null;
     }
-    const url = new URL(text);
-    if (url.protocol !== 'sharespay:' || url.hostname !== 'pay') return null;
-    const p = url.searchParams;
-    const amount = Number(p.get('amount'));
-    const wallet = p.get('wallet');
-    const ref = p.get('ref');
+    const match = /^sharespay:\/\/?pay\/?\?(.+)$/i.exec(text);
+    if (!match) return null;
+    const p = parseQueryString(match[1]);
+    const amount = Number(p.amount);
+    const wallet = p.wallet;
+    const ref = p.ref;
     if (!wallet || !ref || !Number.isFinite(amount) || amount <= 0) return null;
     return {
       reference: ref,
-      merchantName: p.get('merchant') ?? 'Merchant',
+      merchantName: p.merchant ?? 'Merchant',
       merchantWallet: wallet,
       fiatAmount: amount,
-      fiatCurrency: p.get('currency') ?? 'USD',
-      description: p.get('desc') ?? '',
+      fiatCurrency: p.currency ?? 'USD',
+      description: p.desc ?? '',
       createdAt: Date.now(),
-      expiresAt: Number(p.get('exp')) || Date.now() + 15 * 60_000,
+      expiresAt: Number(p.exp) || Date.now() + 15 * 60_000,
     };
   } catch {
     return null;

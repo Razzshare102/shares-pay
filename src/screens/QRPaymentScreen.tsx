@@ -9,10 +9,10 @@ import type { PaymentRequest } from '../types';
 
 export default function QRPaymentScreen({ navigation, route }: any) {
   const { palette, wallet, fiatRates, fiatError, refreshPrices } = useApp();
-  const request = route.params.request as PaymentRequest;
+  const request = route.params?.request as PaymentRequest | undefined;
 
   const { amountUsd, fxError } = useMemo(() => {
-    if (!fiatRates) return { amountUsd: null, fxError: null };
+    if (!request || !fiatRates) return { amountUsd: null, fxError: null };
     try {
       return {
         amountUsd: fiatToUsd(request.fiatAmount, request.fiatCurrency, fiatRates),
@@ -24,7 +24,23 @@ export default function QRPaymentScreen({ navigation, route }: any) {
         fxError: e instanceof Error ? e.message : 'Live exchange rate unavailable.',
       };
     }
-  }, [fiatRates, request.fiatAmount, request.fiatCurrency]);
+  }, [fiatRates, request]);
+
+  if (!request) {
+    return (
+      <View style={{ flex: 1, backgroundColor: palette.background }}>
+        <ScreenHeader title="Payment request" onBack={() => navigation.goBack()} />
+        <ScrollView contentContainerStyle={{ padding: SPACING.md }}>
+          <Card>
+            <Text style={{ color: palette.textMuted }}>
+              This payment link could not be opened. Scan the merchant QR code
+              again from the Pay tab.
+            </Text>
+          </Card>
+        </ScrollView>
+      </View>
+    );
+  }
 
   const expired = Date.now() > request.expiresAt;
   const minsLeft = Math.max(0, Math.round((request.expiresAt - Date.now()) / 60000));

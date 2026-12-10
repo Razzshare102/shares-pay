@@ -7,6 +7,8 @@ export interface SupportedToken {
   decimals: number;
   coingeckoId: string;
   color: string;
+  /** Official token logo image URL (remote; initial-circle fallback in UI). */
+  logoUrl: string;
 }
 
 export interface TokenBalance {

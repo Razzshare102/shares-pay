@@ -1,8 +1,9 @@
 import React, { useRef, useState } from 'react';
-import { Alert, Platform, StyleSheet, Text, View } from 'react-native';
+import { Alert, Linking, Platform, StyleSheet, Text, View } from 'react-native';
 import { CameraView, useCameraPermissions } from 'expo-camera';
 import { AmountInput, Button, Card, ScreenHeader } from '../components/ui';
 import { decodePaymentPayload } from '../services/payments';
+import { isValidSolanaAddress } from '../utils/format';
 import { useApp } from '../store/AppStore';
 import { SPACING } from '../theme';
 
@@ -13,17 +14,26 @@ export default function QRScannerScreen({ navigation }: any) {
   const handledRef = useRef(false);
 
   const openPayload = (raw: string) => {
-    const req = decodePaymentPayload(raw);
-    if (!req) {
-      Alert.alert(
-        'Not a SHARES PAY code',
-        'This QR code is not a SHARES PAY payment request.',
-        [{ text: 'OK', onPress: () => (handledRef.current = false) }],
-      );
+    const text = raw.trim();
+    const req = decodePaymentPayload(text);
+    if (req) {
+      saveRequest(req);
+      navigation.replace('QRPayment', { request: req });
       return;
     }
-    saveRequest(req);
-    navigation.replace('QRPayment', { request: req });
+    // Plain wallet-address QR (e.g. SHARES PAY "Your wallet QR") or a
+    // Solana Pay URI: open Send with the recipient prefilled.
+    const solanaUri = /^solana:([1-9A-HJ-NP-Za-km-z]{32,44})/.exec(text);
+    const address = solanaUri ? solanaUri[1] : text;
+    if (isValidSolanaAddress(address)) {
+      navigation.replace('SendMoney', { toAddress: address });
+      return;
+    }
+    Alert.alert(
+      'Not a SHARES PAY code',
+      'This QR code is not a SHARES PAY payment request or a Solana wallet address.',
+      [{ text: 'OK', onPress: () => (handledRef.current = false) }],
+    );
   };
 
   const onScanned = ({ data }: { data: string }) => {
@@ -58,7 +68,14 @@ export default function QRScannerScreen({ navigation }: any) {
             <Text style={{ color: palette.textMuted }}>
               SHARES PAY uses the camera only to scan payment QR codes.
             </Text>
-            <Button title="Allow camera" onPress={() => void requestPermission()} />
+            {permission.canAskAgain ? (
+              <Button title="Allow camera" onPress={() => void requestPermission()} />
+            ) : (
+              <Button
+                title="Open settings to allow camera"
+                onPress={() => void Linking.openSettings()}
+              />
+            )}
           </Card>
         ) : (
           <View style={styles.cameraWrap}>

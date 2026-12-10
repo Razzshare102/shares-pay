@@ -31,15 +31,18 @@ export async function getSwapQuote(params: {
   slippageBps?: number;
 }): Promise<SwapQuoteInfo> {
   const slippageBps = params.slippageBps ?? DEFAULT_SLIPPAGE_BPS;
-  const qs = new URLSearchParams({
-    inputMint: params.inputMint,
-    outputMint: params.outputMint,
-    amount: params.outAmountRaw.toString(),
-    swapMode: 'ExactOut',
-    slippageBps: String(slippageBps),
-    onlyDirectRoutes: 'false',
-  });
-  const res = await fetch(`${QUOTE_URL}?${qs.toString()}`);
+  // Manual query encoding (Hermes URLSearchParams record ctor is unreliable).
+  const qs = [
+    ['inputMint', params.inputMint],
+    ['outputMint', params.outputMint],
+    ['amount', params.outAmountRaw.toString()],
+    ['swapMode', 'ExactOut'],
+    ['slippageBps', String(slippageBps)],
+    ['onlyDirectRoutes', 'false'],
+  ]
+    .map(([k, v]) => `${k}=${encodeURIComponent(v)}`)
+    .join('&');
+  const res = await fetch(`${QUOTE_URL}?${qs}`);
   if (!res.ok) {
     const body = await res.text().catch(() => '');
     throw new Error(`Jupiter quote failed (HTTP ${res.status}) ${body.slice(0, 160)}`);

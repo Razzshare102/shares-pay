@@ -12,6 +12,7 @@ export const SUPPORTED_TOKENS: SupportedToken[] = [
     decimals: 9,
     coingeckoId: 'solana',
     color: '#14F195',
+    logoUrl: 'https://raw.githubusercontent.com/solana-labs/token-list/main/assets/mainnet/So11111111111111111111111111111111111111112/logo.png',
   },
   {
     symbol: 'USDC',
@@ -20,6 +21,7 @@ export const SUPPORTED_TOKENS: SupportedToken[] = [
     decimals: 6,
     coingeckoId: 'usd-coin',
     color: '#2775CA',
+    logoUrl: 'https://raw.githubusercontent.com/solana-labs/token-list/main/assets/mainnet/EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v/logo.png',
   },
   {
     symbol: 'USDT',
@@ -28,6 +30,7 @@ export const SUPPORTED_TOKENS: SupportedToken[] = [
     decimals: 6,
     coingeckoId: 'tether',
     color: '#26A17B',
+    logoUrl: 'https://static.datapi.jup.ag/token-icons/36574a5ee2cd469e059d070180985e59fbd57c82a54ea95763fab39973174100.webp',
   },
   {
     symbol: 'JUP',
@@ -36,6 +39,7 @@ export const SUPPORTED_TOKENS: SupportedToken[] = [
     decimals: 6,
     coingeckoId: 'jupiter-exchange-solana',
     color: '#C7F284',
+    logoUrl: 'https://static.datapi.jup.ag/token-icons/12254fdd34fa9a0ad62075bd3872df61e28584f9519fe00c744b71b514d4c3d7.webp',
   },
   {
     symbol: 'RAY',
@@ -44,6 +48,7 @@ export const SUPPORTED_TOKENS: SupportedToken[] = [
     decimals: 6,
     coingeckoId: 'raydium',
     color: '#5AC4BE',
+    logoUrl: 'https://raw.githubusercontent.com/solana-labs/token-list/main/assets/mainnet/4k3Dyjzvzp8eMZWUXbBCjEvwSkkk59S5iCNLY3QrkX6R/logo.png',
   },
   {
     symbol: 'BONK',
@@ -52,6 +57,7 @@ export const SUPPORTED_TOKENS: SupportedToken[] = [
     decimals: 5,
     coingeckoId: 'bonk',
     color: '#F5A623',
+    logoUrl: 'https://static.datapi.jup.ag/token-icons/7461f749f396872bdba0559323970190e22056d87f08792ce597c00f3c23a6d0.webp',
   },
 ];
 

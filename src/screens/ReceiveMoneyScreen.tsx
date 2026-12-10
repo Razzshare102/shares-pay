@@ -75,7 +75,7 @@ export default function ReceiveMoneyScreen({ navigation }: any) {
             {wallet.label ?? 'Wallet'} · Solana mainnet
           </Text>
           <View style={{ backgroundColor: '#fff', padding: 16, borderRadius: RADIUS.card }}>
-            <QRCode value={requestPayload?.payload ?? address} size={210} />
+            <QRCode value={requestPayload?.payload ?? address} size={230} ecl="M" />
           </View>
           <Text style={{ color: palette.textMuted, fontSize: 12, textAlign: 'center' }} selectable>
             {address}

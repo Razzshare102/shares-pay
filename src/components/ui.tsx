@@ -1,6 +1,7 @@
 import React from 'react';
 import {
   ActivityIndicator,
+  Image,
   Pressable,
   StyleSheet,
   Text,
@@ -211,6 +212,30 @@ export function ScreenHeader({
 }
 
 export function TokenAvatar({ token, size = 44 }: { token: SupportedToken; size?: number }) {
+  const [failed, setFailed] = React.useState(false);
+  if (token.logoUrl && !failed) {
+    return (
+      <View
+        style={{
+          width: size,
+          height: size,
+          borderRadius: size / 2,
+          backgroundColor: '#fff',
+          overflow: 'hidden',
+          alignItems: 'center',
+          justifyContent: 'center',
+        }}
+      >
+        <Image
+          source={{ uri: token.logoUrl }}
+          style={{ width: size, height: size }}
+          resizeMode="contain"
+          onError={() => setFailed(true)}
+          accessibilityLabel={`${token.name} logo`}
+        />
+      </View>
+    );
+  }
   return (
     <View
       style={{
