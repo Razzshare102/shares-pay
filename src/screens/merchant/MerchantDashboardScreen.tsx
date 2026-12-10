@@ -1,14 +1,14 @@
 import React from 'react';
 import { Pressable, ScrollView, Text, View } from 'react-native';
-import { Button, Card, DemoBadge, InfoRow, ScreenHeader } from '../../components/ui';
+import { Button, Card, EmptyState, InfoRow, ScreenHeader } from '../../components/ui';
 import { useApp } from '../../store/AppStore';
 import { SPACING } from '../../theme';
 import { formatFiat, formatUsd, shortAddress, timeAgo } from '../../utils/format';
-import { MerchantAvatar, SampleBanner, SectionTitle, StatCard, useMerchantContext } from './shared';
+import { MerchantAvatar, SectionTitle, StatCard, useMerchantContext } from './shared';
 
 export default function MerchantDashboardScreen({ navigation }: any) {
-  const { palette, settings, paidRefs } = useApp();
-  const { profile, isSample, dataset, stats } = useMerchantContext();
+  const { palette, paidRefs } = useApp();
+  const { profile, dataset, stats } = useMerchantContext();
 
   if (!profile) {
     return (
@@ -44,13 +44,10 @@ export default function MerchantDashboardScreen({ navigation }: any) {
         title="Merchant dashboard"
         subtitle={`${profile.category} · ${profile.country}`}
         onBack={() => navigation.goBack()}
-        right={settings.mode === 'demo' ? <DemoBadge /> : undefined}
       />
       <ScrollView
         contentContainerStyle={{ padding: SPACING.md, gap: SPACING.md, paddingBottom: SPACING.xl }}
       >
-        {isSample ? <SampleBanner /> : null}
-
         <Card style={{ flexDirection: 'row', alignItems: 'center', gap: 14 }}>
           <MerchantAvatar profile={profile} />
           <View style={{ flex: 1 }}>
@@ -93,13 +90,6 @@ export default function MerchantDashboardScreen({ navigation }: any) {
             onPress={() => navigation.navigate('MerchantSettings')}
           />
         </View>
-        {isSample ? (
-          <Button
-            title="Register my business"
-            variant="ghost"
-            onPress={() => navigation.navigate('MerchantRegistration')}
-          />
-        ) : null}
 
         {openRequests.length > 0 ? (
           <>
@@ -133,13 +123,20 @@ export default function MerchantDashboardScreen({ navigation }: any) {
         ) : null}
 
         <SectionTitle title="Recent payments" />
-        <Card>
-          {recent.length === 0 ? (
-            <Text style={{ color: palette.textMuted }}>
-              No payments yet. Create a payment request to get started.
-            </Text>
-          ) : (
-            recent.map((tx) => (
+        {recent.length === 0 ? (
+          <>
+            <EmptyState
+              title="No payments yet"
+              message="No payments yet — create your first payment request and share its QR code with a customer."
+            />
+            <Button
+              title="Create your first payment request"
+              onPress={() => navigation.navigate('MerchantCreatePayment')}
+            />
+          </>
+        ) : (
+          <Card>
+            {recent.map((tx) => (
               <View key={tx.id} style={{ paddingVertical: 6 }}>
                 <InfoRow
                   label={`${tx.description ?? 'Payment'} · ${timeAgo(tx.createdAt)}`}
@@ -147,12 +144,12 @@ export default function MerchantDashboardScreen({ navigation }: any) {
                 />
                 <Text style={{ color: palette.textMuted, fontSize: 12 }}>
                   Paid with {tx.tokenSymbol}
-                  {tx.demo ? ' · DEMO' : ''}
+                  {tx.signature ? ` · ${shortAddress(tx.signature, 8)}` : ''}
                 </Text>
               </View>
-            ))
-          )}
-        </Card>
+            ))}
+          </Card>
+        )}
       </ScrollView>
     </View>
   );

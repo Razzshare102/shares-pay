@@ -1,8 +1,7 @@
 import React, { useMemo } from 'react';
 import { Alert, Platform, Pressable, Share, Text, View } from 'react-native';
-import { Card, DemoBadge } from '../../components/ui';
+import { Card } from '../../components/ui';
 import {
-  DEMO_MERCHANT_PROFILE,
   computeMerchantStats,
   merchantDataset,
   type MerchantDataset,
@@ -13,31 +12,27 @@ import { RADIUS } from '../../theme';
 import type { MerchantProfile } from '../../types';
 
 export interface MerchantContext {
-  /** Registered merchant, or the sample merchant in demo mode. */
+  /** The merchant profile registered on this device, or null. */
   profile: MerchantProfile | null;
-  /** True when showing the seeded sample merchant (demo, not registered). */
-  isSample: boolean;
+  /** The merchant's own real stored requests and transactions. */
   dataset: MerchantDataset;
   stats: MerchantStats;
 }
 
 export function useMerchantContext(): MerchantContext {
-  const { merchant, settings, requests, history, paidRefs } = useApp();
+  const { merchant, requests, history, paidRefs } = useApp();
   return useMemo(() => {
-    const isSample = !merchant && settings.mode === 'demo';
-    const profile = merchant ?? (isSample ? DEMO_MERCHANT_PROFILE : null);
-    if (!profile) {
+    if (!merchant) {
       const empty: MerchantDataset = { requests: [], transactions: [] };
-      return { profile: null, isSample: false, dataset: empty, stats: computeMerchantStats(empty, paidRefs) };
+      return { profile: null, dataset: empty, stats: computeMerchantStats(empty, paidRefs) };
     }
     const dataset = merchantDataset({
-      profile,
-      isSampleProfile: isSample,
+      profile: merchant,
       storedRequests: requests,
       storedHistory: history,
     });
-    return { profile, isSample, dataset, stats: computeMerchantStats(dataset, paidRefs) };
-  }, [merchant, settings.mode, requests, history, paidRefs]);
+    return { profile: merchant, dataset, stats: computeMerchantStats(dataset, paidRefs) };
+  }, [merchant, requests, history, paidRefs]);
 }
 
 export function MerchantAvatar({
@@ -62,19 +57,6 @@ export function MerchantAvatar({
         {profile.logoInitial}
       </Text>
     </View>
-  );
-}
-
-export function SampleBanner() {
-  const { palette } = useApp();
-  return (
-    <Card style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-      <DemoBadge />
-      <Text style={{ color: palette.textMuted, flex: 1, fontSize: 13 }}>
-        Sample merchant with simulated activity. Register your business to see
-        your own dashboard.
-      </Text>
-    </Card>
   );
 }
 

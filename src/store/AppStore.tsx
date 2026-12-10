@@ -9,15 +9,9 @@ import React, {
 } from 'react';
 import { useColorScheme } from 'react-native';
 import { VersionedTransaction } from '@solana/web3.js';
-import {
-  DEMO_BALANCES,
-  DEMO_WALLET_ADDRESS,
-  SUPPORTED_TOKENS,
-  USDC_MINT,
-  tokenBySymbol,
-} from '../data/tokens';
-import { fetchTokenPrices, sampleQuotes } from '../services/coingecko';
-import { fetchFiatRates, fiatToUsd, sampleRates } from '../services/fiat';
+import { SUPPORTED_TOKENS, USDC_MINT, tokenBySymbol } from '../data/tokens';
+import { PriceFetchError, fetchTokenPrices } from '../services/coingecko';
+import { fetchFiatRates, fiatToUsd } from '../services/fiat';
 import { buildSwapTransaction, getSwapQuote } from '../services/jupiter';
 import { notifyPayment, setupNotifications } from '../services/notifications';
 import { guardPaymentRequest, platformFeeUsd, setPlatformFeePct } from '../services/payments';
@@ -30,8 +24,6 @@ import {
 import {
   DEFAULT_ADMIN_CONFIG,
   DEFAULT_SETTINGS,
-  loadSession,
-  saveSession,
   storage,
   type Settings,
 } from '../services/storage';
@@ -40,7 +32,6 @@ import { paletteFor, type Palette } from '../theme';
 import { randomId } from '../utils/format';
 import type {
   AdminConfig,
-  AppMode,
   AuditEntry,
   MerchantProfile,
   FiatRates,
@@ -49,48 +40,53 @@ import type {
   SwapQuoteInfo,
   ThemeName,
   TxRecord,
-  UserProfile,
   WalletState,
 } from '../types';
 
 export interface PayParams {
   request: PaymentRequest;
   tokenSymbol: string;
-  /** Pre-fetched Jupiter quote (live, non-USDC). Refetched if expired. */
+  /** Pre-fetched Jupiter quote (non-USDC). Refetched if expired. */
   quote?: SwapQuoteInfo | null;
 }
+
+export type PricesState = 'loading' | 'ready' | 'error';
 
 interface AppState {
   ready: boolean;
   onboarded: boolean;
-  user: UserProfile | null;
   settings: Settings;
   themeName: ThemeName;
   palette: Palette;
   wallet: WalletState;
+  /** Real on-chain balances for the connected wallet; empty when disconnected. */
   balances: Record<string, number>;
+  balancesError: string | null;
+  /** Live CoinGecko quotes by symbol; empty until first successful fetch. */
   prices: Record<string, PriceQuote>;
-  pricesAreSample: boolean;
-  fiatRates: FiatRates;
+  pricesState: PricesState;
+  pricesError: string | null;
+  pricesRateLimited: boolean;
+  pricesUpdatedAt: number | null;
+  /** Live fiat rates; null until first successful fetch. */
+  fiatRates: FiatRates | null;
+  fiatError: string | null;
   history: TxRecord[];
   requests: PaymentRequest[];
   paidRefs: string[];
   merchant: MerchantProfile | null;
   adminConfig: AdminConfig;
   auditLog: AuditEntry[];
+  /** Real balances x live prices. 0 when disconnected or prices not loaded. */
   totalUsd: number;
 
   completeOnboarding: () => Promise<void>;
-  signIn: (profile: UserProfile) => Promise<void>;
-  signOut: () => Promise<void>;
-  setMode: (mode: AppMode) => void;
   setTheme: (theme: Settings['theme']) => void;
   setCurrency: (currency: string) => void;
   setNotifications: (enabled: boolean) => void;
-  connectDemoWallet: () => void;
-  connectLiveWallet: () => Promise<void>;
+  connectWallet: () => Promise<void>;
   disconnectWallet: () => void;
-  refreshPrices: () => Promise<void>;
+  refreshPrices: (force?: boolean) => Promise<void>;
   refreshBalances: () => Promise<void>;
   saveRequest: (req: PaymentRequest) => void;
   saveMerchant: (profile: MerchantProfile | null) => void;
@@ -104,7 +100,6 @@ interface AppState {
     tokenSymbol: string;
     amount: number;
   }) => Promise<TxRecord>;
-  resetDemo: () => void;
 }
 
 const AppContext = createContext<AppState | null>(null);
@@ -126,13 +121,17 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const systemScheme = useColorScheme();
   const [ready, setReady] = useState(false);
   const [onboarded, setOnboarded] = useState(false);
-  const [user, setUser] = useState<UserProfile | null>(null);
   const [settings, setSettings] = useState<Settings>(DEFAULT_SETTINGS);
   const [wallet, setWallet] = useState<WalletState>(EMPTY_WALLET);
-  const [demoBalances, setDemoBalances] = useState<Record<string, number>>({ ...DEMO_BALANCES });
-  const [liveBalances, setLiveBalances] = useState<Record<string, number>>({});
-  const [prices, setPrices] = useState<Record<string, PriceQuote>>(sampleQuotes());
-  const [fiatRates, setFiatRates] = useState<FiatRates>(sampleRates());
+  const [balances, setBalances] = useState<Record<string, number>>({});
+  const [balancesError, setBalancesError] = useState<string | null>(null);
+  const [prices, setPrices] = useState<Record<string, PriceQuote>>({});
+  const [pricesState, setPricesState] = useState<PricesState>('loading');
+  const [pricesError, setPricesError] = useState<string | null>(null);
+  const [pricesRateLimited, setPricesRateLimited] = useState(false);
+  const [pricesUpdatedAt, setPricesUpdatedAt] = useState<number | null>(null);
+  const [fiatRates, setFiatRates] = useState<FiatRates | null>(null);
+  const [fiatError, setFiatError] = useState<string | null>(null);
   const [history, setHistory] = useState<TxRecord[]>([]);
   const [requests, setRequests] = useState<PaymentRequest[]>([]);
   const [paidRefs, setPaidRefs] = useState<string[]>([]);
@@ -141,12 +140,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [auditLog, setAuditLog] = useState<AuditEntry[]>([]);
   const settingsRef = useRef(settings);
   settingsRef.current = settings;
+  const walletRef = useRef(wallet);
+  walletRef.current = wallet;
 
   const themeName: ThemeName =
     settings.theme === 'system' ? (systemScheme === 'dark' ? 'dark' : 'light') : settings.theme;
   const palette = paletteFor(themeName);
-  const balances = settings.mode === 'demo' ? demoBalances : liveBalances;
-  const pricesAreSample = Object.values(prices).some((p) => p.source === 'sample');
   const totalUsd = useMemo(
     () =>
       SUPPORTED_TOKENS.reduce(
@@ -156,22 +155,43 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     [balances, prices],
   );
 
-  const refreshPrices = useCallback(async () => {
-    const [p, fx] = await Promise.all([fetchTokenPrices(), fetchFiatRates()]);
-    setPrices(p);
-    setFiatRates(fx);
+  const refreshPrices = useCallback(async (force = false) => {
+    const [priceResult, fxResult] = await Promise.allSettled([
+      fetchTokenPrices(force),
+      fetchFiatRates(force),
+    ]);
+    if (priceResult.status === 'fulfilled') {
+      setPrices(priceResult.value);
+      setPricesState('ready');
+      setPricesError(null);
+      setPricesRateLimited(false);
+      setPricesUpdatedAt(Date.now());
+    } else {
+      const err = priceResult.reason;
+      setPricesState('error');
+      setPricesError(err instanceof Error ? err.message : 'Price fetch failed');
+      setPricesRateLimited(err instanceof PriceFetchError && err.kind === 'rate-limited');
+      // Keep last real quotes (with their old timestamp) if we have any;
+      // never substitute invented prices.
+    }
+    if (fxResult.status === 'fulfilled') {
+      setFiatRates(fxResult.value);
+      setFiatError(null);
+    } else {
+      setFiatError(
+        fxResult.reason instanceof Error ? fxResult.reason.message : 'FX fetch failed',
+      );
+    }
   }, []);
 
   useEffect(() => {
     (async () => {
-      const [s, h, r, paid, demo, onb, session, merch, admin, audit] = await Promise.all([
+      const [s, h, r, paid, onb, merch, admin, audit] = await Promise.all([
         storage.loadSettings(),
         storage.loadHistory(),
         storage.loadRequests(),
         storage.loadPaidRefs(),
-        storage.loadDemoBalances(),
         storage.loadOnboarded(),
-        loadSession(),
         storage.loadMerchant(),
         storage.loadAdminConfig(),
         storage.loadAuditLog(),
@@ -180,9 +200,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       setHistory(h);
       setRequests(r);
       setPaidRefs(paid);
-      if (demo) setDemoBalances(demo);
       setOnboarded(onb);
-      setUser(session);
       setMerchant(merch);
       const mergedAdmin = { ...DEFAULT_ADMIN_CONFIG, ...admin };
       setAdminConfig(mergedAdmin);
@@ -208,17 +226,23 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const refreshBalances = useCallback(async () => {
-    if (settingsRef.current.mode !== 'live' || !wallet.address) return;
-    try {
-      setLiveBalances(await fetchAllBalances(wallet.address));
-    } catch {
-      // Keep last known balances; UI shows stale values rather than crashing.
+    const address = walletRef.current.address;
+    if (!address) {
+      setBalances({});
+      setBalancesError(null);
+      return;
     }
-  }, [wallet.address]);
+    try {
+      setBalances(await fetchAllBalances(address));
+      setBalancesError(null);
+    } catch {
+      setBalancesError('Could not load on-chain balances. Pull to retry.');
+    }
+  }, []);
 
   useEffect(() => {
     void refreshBalances();
-  }, [refreshBalances, settings.mode]);
+  }, [refreshBalances, wallet.address]);
 
   const addTx = useCallback((tx: TxRecord) => {
     setHistory((prev) => {
@@ -231,63 +255,18 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const executePayment = useCallback(
     async (params: PayParams): Promise<TxRecord> => {
       const { request, tokenSymbol } = params;
-      const mode = settingsRef.current.mode;
       const guard = guardPaymentRequest(request, paidRefs);
       if (!guard.ok) throw new Error(guard.message);
+      if (!wallet.connected || !wallet.address) {
+        throw new Error('Connect your Solana wallet first (Wallet tab).');
+      }
+      if (!fiatRates) {
+        throw new Error(fiatError ?? 'Live exchange rates not loaded yet. Retry in a moment.');
+      }
 
       const amountUsd = fiatToUsd(request.fiatAmount, request.fiatCurrency, fiatRates);
       const feeUsd = platformFeeUsd(amountUsd);
       const token = tokenBySymbol(tokenSymbol);
-      const price = prices[tokenSymbol]?.priceUsd ?? token.samplePriceUsd;
-      const networkFeeUsd = 0.002;
-
-      if (mode === 'demo') {
-        const tokenAmount = (amountUsd + feeUsd) / price;
-        const available = demoBalances[tokenSymbol] ?? 0;
-        if (tokenAmount > available) {
-          throw new Error(
-            `Insufficient demo ${tokenSymbol} balance: need ${tokenAmount.toFixed(6)}, have ${available}`,
-          );
-        }
-        // Simulated settlement — clearly labeled DEMO, never shown as real.
-        await new Promise((r) => setTimeout(r, 1600));
-        const next = { ...demoBalances, [tokenSymbol]: available - tokenAmount };
-        setDemoBalances(next);
-        void storage.saveDemoBalances(next);
-        const tx: TxRecord = {
-          id: randomId('tx'),
-          type: 'payment',
-          counterparty: request.merchantName,
-          fiatAmount: request.fiatAmount,
-          fiatCurrency: request.fiatCurrency,
-          tokenSymbol,
-          tokenAmount,
-          usdcSettled: amountUsd,
-          networkFeeUsd,
-          platformFeeUsd: feeUsd,
-          signature: `demo_${randomId('sig')}`,
-          status: 'Confirmed',
-          demo: true,
-          createdAt: Date.now(),
-          description: request.description,
-          reference: request.reference,
-        };
-        addTx(tx);
-        const paid = [...paidRefs, request.reference];
-        setPaidRefs(paid);
-        void storage.savePaidRefs(paid);
-        void notifyPayment(
-          'Payment successful (DEMO)',
-          `${request.merchantName} received ${amountUsd.toFixed(2)} USDC (simulated)`,
-          settingsRef.current.notificationsEnabled,
-        );
-        return tx;
-      }
-
-      // LIVE mode — real wallet, real swap/transfer, verified on-chain.
-      if (!wallet.connected || !wallet.address) {
-        throw new Error('Connect your Solana wallet first (Wallet tab).');
-      }
       const payer = wallet.address;
       let signature: string;
       let tokenAmount: number;
@@ -341,11 +320,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         networkFeeUsd:
           verify.feeLamports !== null
             ? (verify.feeLamports / 1e9) * (prices.SOL?.priceUsd ?? 0)
-            : networkFeeUsd,
+            : 0,
         platformFeeUsd: feeUsd,
         signature,
         status: verify.confirmed ? 'Confirmed' : 'Failed',
-        demo: false,
         createdAt: Date.now(),
         description: request.description,
         reference: request.reference,
@@ -370,7 +348,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       void refreshBalances();
       return tx;
     },
-    [addTx, demoBalances, fiatRates, paidRefs, prices, refreshBalances, wallet],
+    [addTx, fiatError, fiatRates, paidRefs, prices, refreshBalances, wallet],
   );
 
   const executeSend = useCallback(
@@ -379,44 +357,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       tokenSymbol: string;
       amount: number;
     }): Promise<TxRecord> => {
-      const mode = settingsRef.current.mode;
-      const price = prices[params.tokenSymbol]?.priceUsd ?? 0;
-      if (mode === 'demo') {
-        const available = demoBalances[params.tokenSymbol] ?? 0;
-        if (params.amount > available) {
-          throw new Error(`Insufficient demo ${params.tokenSymbol} balance`);
-        }
-        await new Promise((r) => setTimeout(r, 1200));
-        const next = { ...demoBalances, [params.tokenSymbol]: available - params.amount };
-        setDemoBalances(next);
-        void storage.saveDemoBalances(next);
-        const tx: TxRecord = {
-          id: randomId('tx'),
-          type: 'send',
-          counterparty: params.toAddress,
-          fiatAmount: params.amount * price,
-          fiatCurrency: 'USD',
-          tokenSymbol: params.tokenSymbol,
-          tokenAmount: params.amount,
-          usdcSettled: null,
-          networkFeeUsd: 0.002,
-          platformFeeUsd: 0,
-          signature: `demo_${randomId('sig')}`,
-          status: 'Confirmed',
-          demo: true,
-          createdAt: Date.now(),
-        };
-        addTx(tx);
-        void notifyPayment(
-          'Transfer sent (DEMO)',
-          `${params.amount} ${params.tokenSymbol} sent (simulated)`,
-          settingsRef.current.notificationsEnabled,
-        );
-        return tx;
-      }
       if (!wallet.connected || !wallet.address) {
         throw new Error('Connect your Solana wallet first (Wallet tab).');
       }
+      const price = prices[params.tokenSymbol]?.priceUsd ?? null;
       const txBuilt = await buildTransferTransaction({
         from: wallet.address,
         to: params.toAddress,
@@ -428,16 +372,15 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         id: randomId('tx'),
         type: 'send',
         counterparty: params.toAddress,
-        fiatAmount: params.amount * price,
-        fiatCurrency: 'USD',
+        fiatAmount: price !== null ? params.amount * price : null,
+        fiatCurrency: price !== null ? 'USD' : null,
         tokenSymbol: params.tokenSymbol,
         tokenAmount: params.amount,
         usdcSettled: null,
-        networkFeeUsd: 0.002,
+        networkFeeUsd: 0,
         platformFeeUsd: 0,
         signature,
         status: 'Processing',
-        demo: false,
         createdAt: Date.now(),
       };
       addTx(tx);
@@ -449,21 +392,25 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       void refreshBalances();
       return tx;
     },
-    [addTx, demoBalances, prices, refreshBalances, wallet],
+    [addTx, prices, refreshBalances, wallet],
   );
 
   const value: AppState = {
     ready,
     onboarded,
-    user,
     settings,
     themeName,
     palette,
     wallet,
     balances,
+    balancesError,
     prices,
-    pricesAreSample,
+    pricesState,
+    pricesError,
+    pricesRateLimited,
+    pricesUpdatedAt,
     fiatRates,
+    fiatError,
     history,
     requests,
     paidRefs,
@@ -475,26 +422,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       setOnboarded(true);
       await storage.saveOnboarded(true);
     },
-    signIn: async (profile) => {
-      setUser(profile);
-      await saveSession(profile);
-    },
-    signOut: async () => {
-      setUser(null);
-      await saveSession(null);
-    },
-    setMode: (mode) => updateSettings({ mode }),
     setTheme: (theme) => updateSettings({ theme }),
     setCurrency: (defaultCurrency) => updateSettings({ defaultCurrency }),
     setNotifications: (notificationsEnabled) => updateSettings({ notificationsEnabled }),
-    connectDemoWallet: () =>
-      setWallet({
-        connected: true,
-        address: DEMO_WALLET_ADDRESS,
-        kind: 'demo',
-        label: 'Demo wallet',
-      }),
-    connectLiveWallet: async () => {
+    connectWallet: async () => {
       const connected = await connectMobileWallet();
       setWallet({
         connected: true,
@@ -503,7 +434,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         label: connected.label ?? 'Mobile wallet',
       });
     },
-    disconnectWallet: () => setWallet(EMPTY_WALLET),
+    disconnectWallet: () => {
+      setWallet(EMPTY_WALLET);
+      setBalances({});
+      setBalancesError(null);
+    },
     refreshPrices,
     refreshBalances,
     saveRequest: (req) => {
@@ -529,10 +464,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       const entry: AuditEntry = {
         id: randomId('audit'),
         action,
-        actor: user?.email ?? user?.name ?? 'local-user',
+        actor: walletRef.current.address ?? 'local-user',
         detail,
         createdAt: Date.now(),
-        demo: settingsRef.current.mode === 'demo',
       };
       setAuditLog((prev) => {
         const next = [entry, ...prev].slice(0, 100);
@@ -551,10 +485,6 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     },
     executePayment,
     executeSend,
-    resetDemo: () => {
-      setDemoBalances({ ...DEMO_BALANCES });
-      void storage.saveDemoBalances({ ...DEMO_BALANCES });
-    },
   };
 
   return <AppContext.Provider value={value}>{children}</AppContext.Provider>;

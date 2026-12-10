@@ -4,17 +4,16 @@ import { useApp } from '../store/AppStore';
 import { BRAND } from '../theme';
 
 export default function SplashScreen({ navigation }: any) {
-  const { ready, onboarded, user } = useApp();
+  const { ready, onboarded } = useApp();
 
   useEffect(() => {
     if (!ready) return;
     const t = setTimeout(() => {
       if (!onboarded) navigation.replace('Onboarding');
-      else if (!user) navigation.replace('Login');
       else navigation.replace('Main');
     }, 900);
     return () => clearTimeout(t);
-  }, [ready, onboarded, user, navigation]);
+  }, [ready, onboarded, navigation]);
 
   return (
     <View style={[styles.root, { backgroundColor: BRAND.navy }]}>

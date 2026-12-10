@@ -43,7 +43,7 @@ export default function QRScannerScreen({ navigation }: any) {
             </Text>
             <Text style={{ color: palette.textMuted }}>
               QR camera scanning works in the Android app. Here, paste the
-              payment link instead — or try a demo checkout from the Pay tab.
+              merchant payment link below to open the request.
             </Text>
           </Card>
         ) : !permission ? (

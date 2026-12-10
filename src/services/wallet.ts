@@ -6,7 +6,8 @@ import { PublicKey, Transaction, VersionedTransaction } from '@solana/web3.js';
  * wallet-standard wallets on Android / Seeker).
  *
  * The native module is stubbed out on web by metro.config.js and every call
- * is Platform-guarded, so web/demo builds fall back to the demo wallet.
+ * is Platform-guarded; on web there is no wallet connection and the UI
+ * directs the user to the Android app.
  * SHARES PAY never sees or stores private keys or seed phrases — the
  * wallet app signs, we only submit and verify.
  */

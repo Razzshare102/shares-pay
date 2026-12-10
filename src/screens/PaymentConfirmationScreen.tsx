@@ -1,30 +1,23 @@
 import React, { useState } from 'react';
 import { ActivityIndicator, ScrollView, Text, View } from 'react-native';
-import { Button, Card, DemoBadge, InfoRow, ScreenHeader } from '../components/ui';
+import { Button, Card, ErrorBanner, InfoRow, ScreenHeader } from '../components/ui';
 import { useApp } from '../store/AppStore';
 import { SPACING } from '../theme';
 import { formatFiat, formatTokenAmount, formatUsd, shortAddress } from '../utils/format';
 import type { PaymentRequest, SwapQuoteInfo } from '../types';
 
 export default function PaymentConfirmationScreen({ navigation, route }: any) {
-  const { palette, settings, executePayment } = useApp();
+  const { palette, wallet, fiatRates, fiatError, refreshPrices, executePayment } = useApp();
   const request = route.params.request as PaymentRequest;
   const tokenSymbol: string = route.params.tokenSymbol;
   const tokenAmount: number = route.params.tokenAmount;
   const amountUsd: number = route.params.amountUsd;
   const feeUsd: number = route.params.feeUsd;
   const quote = (route.params.quote ?? null) as SwapQuoteInfo | null;
-  const isDemo = settings.mode === 'demo';
   const [busy, setBusy] = useState(false);
-  const [step, setStep] = useState<string | null>(null);
 
   const confirm = async () => {
     setBusy(true);
-    setStep(
-      isDemo
-        ? 'Simulating payment…'
-        : 'Waiting for wallet authorization, then verifying on-chain…',
-    );
     try {
       const tx = await executePayment({ request, tokenSymbol, quote });
       navigation.replace('PaymentSuccess', { txId: tx.id });
@@ -36,16 +29,23 @@ export default function PaymentConfirmationScreen({ navigation, route }: any) {
       });
     } finally {
       setBusy(false);
-      setStep(null);
     }
   };
+
+  const canAuthorize = wallet.connected && fiatRates !== null && !busy;
 
   return (
     <View style={{ flex: 1, backgroundColor: palette.background }}>
       <ScreenHeader title="Confirm payment" onBack={busy ? undefined : () => navigation.goBack()} />
       <ScrollView contentContainerStyle={{ padding: SPACING.md, gap: SPACING.md }}>
+        {!fiatRates ? (
+          <ErrorBanner
+            message={fiatError ?? 'Live exchange rates are still loading…'}
+            onRetry={() => void refreshPrices(true)}
+          />
+        ) : null}
+
         <Card style={{ alignItems: 'center', gap: 6, paddingVertical: 24 }}>
-          {isDemo || request.demo ? <DemoBadge /> : null}
           <Text style={{ color: palette.textMuted, fontWeight: '600' }}>
             Pay {request.merchantName}
           </Text>
@@ -61,6 +61,14 @@ export default function PaymentConfirmationScreen({ navigation, route }: any) {
         <Card>
           <InfoRow label="Merchant" value={request.merchantName} />
           <InfoRow label="Merchant wallet" value={shortAddress(request.merchantWallet, 8)} />
+          <InfoRow
+            label="Paying from"
+            value={
+              wallet.connected && wallet.address
+                ? `${wallet.label ?? 'Wallet'} · ${shortAddress(wallet.address, 8)}`
+                : 'No wallet connected'
+            }
+          />
           <InfoRow label="You pay" value={formatTokenAmount(tokenAmount, tokenSymbol)} bold />
           <InfoRow label="USDC settlement" value={formatUsd(amountUsd)} bold />
           <InfoRow label="Platform fee" value={formatUsd(feeUsd)} />
@@ -72,18 +80,29 @@ export default function PaymentConfirmationScreen({ navigation, route }: any) {
             </>
           ) : null}
           <InfoRow label="Reference" value={request.reference} />
-          <InfoRow label="Mode" value={isDemo ? 'DEMO (simulated)' : 'LIVE (Solana mainnet)'} />
+          <InfoRow label="Network" value="Solana mainnet" />
         </Card>
 
         {busy ? (
           <View style={{ alignItems: 'center', gap: 12, paddingVertical: 16 }}>
             <ActivityIndicator size="large" color={palette.primary} />
-            <Text style={{ color: palette.textMuted, textAlign: 'center' }}>{step}</Text>
+            <Text style={{ color: palette.textMuted, textAlign: 'center' }}>
+              Waiting for wallet authorization, then verifying on-chain…
+            </Text>
           </View>
+        ) : !wallet.connected ? (
+          <>
+            <Button
+              title="Connect wallet to pay"
+              onPress={() => navigation.navigate('WalletConnection')}
+            />
+            <Button title="Back" variant="ghost" onPress={() => navigation.goBack()} />
+          </>
         ) : (
           <>
             <Button
-              title={isDemo ? 'Confirm demo payment' : 'Authorize in wallet'}
+              title="Authorize in wallet"
+              disabled={!canAuthorize}
               onPress={() => void confirm()}
             />
             <Button title="Back" variant="ghost" onPress={() => navigation.goBack()} />

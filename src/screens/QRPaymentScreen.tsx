@@ -1,6 +1,6 @@
-import React from 'react';
+import React, { useMemo } from 'react';
 import { ScrollView, Text, View } from 'react-native';
-import { Button, Card, DemoBadge, InfoRow, ScreenHeader } from '../components/ui';
+import { Button, Card, ErrorBanner, InfoRow, ScreenHeader } from '../components/ui';
 import { fiatToUsd } from '../services/fiat';
 import { useApp } from '../store/AppStore';
 import { SPACING } from '../theme';
@@ -8,9 +8,24 @@ import { formatFiat, formatUsd, shortAddress, timeAgo } from '../utils/format';
 import type { PaymentRequest } from '../types';
 
 export default function QRPaymentScreen({ navigation, route }: any) {
-  const { palette, fiatRates, settings } = useApp();
+  const { palette, wallet, fiatRates, fiatError, refreshPrices } = useApp();
   const request = route.params.request as PaymentRequest;
-  const amountUsd = fiatToUsd(request.fiatAmount, request.fiatCurrency, fiatRates);
+
+  const { amountUsd, fxError } = useMemo(() => {
+    if (!fiatRates) return { amountUsd: null, fxError: null };
+    try {
+      return {
+        amountUsd: fiatToUsd(request.fiatAmount, request.fiatCurrency, fiatRates),
+        fxError: null,
+      };
+    } catch (e) {
+      return {
+        amountUsd: null,
+        fxError: e instanceof Error ? e.message : 'Live exchange rate unavailable.',
+      };
+    }
+  }, [fiatRates, request.fiatAmount, request.fiatCurrency]);
+
   const expired = Date.now() > request.expiresAt;
   const minsLeft = Math.max(0, Math.round((request.expiresAt - Date.now()) / 60000));
 
@@ -18,14 +33,24 @@ export default function QRPaymentScreen({ navigation, route }: any) {
     <View style={{ flex: 1, backgroundColor: palette.background }}>
       <ScreenHeader title="Payment request" onBack={() => navigation.goBack()} />
       <ScrollView contentContainerStyle={{ padding: SPACING.md, gap: SPACING.md }}>
+        {!fiatRates ? (
+          <ErrorBanner
+            message={fiatError ?? 'Live exchange rates are still loading…'}
+            onRetry={() => void refreshPrices(true)}
+          />
+        ) : fxError ? (
+          <ErrorBanner message={fxError} onRetry={() => void refreshPrices(true)} />
+        ) : null}
+
         <Card style={{ alignItems: 'center', gap: 6, paddingVertical: 28 }}>
-          {request.demo || settings.mode === 'demo' ? <DemoBadge /> : null}
           <Text style={{ color: palette.textMuted, fontWeight: '600' }}>{request.merchantName}</Text>
           <Text style={{ color: palette.text, fontSize: 40, fontWeight: '900' }}>
             {formatFiat(request.fiatAmount, request.fiatCurrency)}
           </Text>
           <Text style={{ color: palette.textMuted }}>
-            ≈ {formatUsd(amountUsd)} · settles in USDC
+            {amountUsd !== null
+              ? `≈ ${formatUsd(amountUsd)} · settles in USDC`
+              : 'USD value appears once live exchange rates load.'}
           </Text>
           {request.description ? (
             <Text style={{ color: palette.textMuted }}>{request.description}</Text>
@@ -39,10 +64,12 @@ export default function QRPaymentScreen({ navigation, route }: any) {
             label="Expires"
             value={expired ? 'Expired' : `in ${minsLeft} min`}
           />
-          <InfoRow
-            label="FX rate"
-            value={`1 USD = ${(fiatRates.rates[request.fiatCurrency] ?? 1).toFixed(4)} ${request.fiatCurrency} (${fiatRates.source}, ${timeAgo(fiatRates.fetchedAt)})`}
-          />
+          {fiatRates ? (
+            <InfoRow
+              label="FX rate"
+              value={`1 USD = ${(fiatRates.rates[request.fiatCurrency] ?? 1).toFixed(4)} ${request.fiatCurrency} (${timeAgo(fiatRates.fetchedAt)})`}
+            />
+          ) : null}
         </Card>
 
         {expired ? (
@@ -50,9 +77,25 @@ export default function QRPaymentScreen({ navigation, route }: any) {
             This request has expired. Ask the merchant for a new QR code.
           </Text>
         ) : null}
+
+        {!wallet.connected && !expired ? (
+          <Card style={{ gap: 8 }}>
+            <Text style={{ color: palette.text, fontWeight: '800', fontSize: 16 }}>
+              Connect your wallet to pay
+            </Text>
+            <Text style={{ color: palette.textMuted }}>
+              Payment is signed in Phantom or Solflare through the Android app.
+            </Text>
+            <Button
+              title="Connect wallet"
+              onPress={() => navigation.navigate('WalletConnection')}
+            />
+          </Card>
+        ) : null}
+
         <Button
           title="Continue — choose token"
-          disabled={expired}
+          disabled={expired || amountUsd === null}
           onPress={() => navigation.navigate('UniversalPay', { request })}
         />
         <Button title="Cancel" variant="ghost" onPress={() => navigation.goBack()} />

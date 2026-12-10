@@ -1,8 +1,15 @@
 # SHARES PAY — Build Spec (locked decisions, 10 Dec 2026)
 
 Goal: Seeker Mobile Apps track entry (CoinGecko × Superteam Long Tail),
+
 deadline 15 Dec 2026 23:59 UTC. Real installable Android APK + source +
 web demo. Demo mode fully working; Live mode real prices/quotes/wallet.
+
+> **Update 10 Dec 2026 (owner instruction):** demo mode removed entirely.
+> The app is live-only — real CoinGecko prices (no fallback data), real
+> RPC balances, wallet-first auth via Mobile Wallet Adapter, real
+> merchant/admin stats from stored records, error/empty states instead of
+> simulated content. Sections below describing demo mode are superseded.
 
 ## Stack (decided — do not change)
 - Expo React Native + TypeScript (Solana Mobile Expo template family;

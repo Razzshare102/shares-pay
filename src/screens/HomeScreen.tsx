@@ -1,7 +1,15 @@
 import React from 'react';
 import { Pressable, RefreshControl, ScrollView, Text, View } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
-import { Card, DemoBadge, Logo, TokenRow } from '../components/ui';
+import {
+  Button,
+  Card,
+  EmptyState,
+  ErrorBanner,
+  Logo,
+  PriceStatus,
+  TokenRow,
+} from '../components/ui';
 import { SUPPORTED_TOKENS } from '../data/tokens';
 import { useApp } from '../store/AppStore';
 import { BRAND, RADIUS, SPACING } from '../theme';
@@ -41,11 +49,10 @@ function QuickAction({
 export default function HomeScreen({ navigation }: any) {
   const {
     palette,
-    settings,
     wallet,
     balances,
+    balancesError,
     prices,
-    pricesAreSample,
     history,
     totalUsd,
     refreshPrices,
@@ -56,7 +63,7 @@ export default function HomeScreen({ navigation }: any) {
 
   const onRefresh = async () => {
     setRefreshing(true);
-    await Promise.all([refreshPrices(), refreshBalances()]);
+    await Promise.all([refreshPrices(true), refreshBalances()]);
     setRefreshing(false);
   };
 
@@ -66,10 +73,7 @@ export default function HomeScreen({ navigation }: any) {
       contentContainerStyle={{ padding: SPACING.md, gap: SPACING.md, paddingBottom: SPACING.xl }}
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => void onRefresh()} />}
     >
-      <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-        <Logo size={40} />
-        {settings.mode === 'demo' ? <DemoBadge /> : null}
-      </View>
+      <Logo size={40} />
 
       <LinearGradient
         colors={[BRAND.navy, '#1D2C57', BRAND.purple]}
@@ -80,22 +84,33 @@ export default function HomeScreen({ navigation }: any) {
         <Text style={{ color: '#AABEFF', fontSize: 13, fontWeight: '700' }}>
           Your Money. Your Tokens. One Payment App.
         </Text>
-        <Text style={{ color: '#fff', fontSize: 36, fontWeight: '900' }}>
-          {formatUsd(totalUsd)}
-        </Text>
-        <Text style={{ color: '#C9D4F5', fontSize: 13 }}>
-          {wallet.connected && wallet.address
-            ? `${wallet.label ?? 'Wallet'} · ${shortAddress(wallet.address, 6)}`
-            : 'No wallet connected'}
-          {settings.mode === 'demo' ? ' · Demo balances' : ''}
-        </Text>
+        {wallet.connected && wallet.address ? (
+          <>
+            <Text style={{ color: '#fff', fontSize: 36, fontWeight: '900' }}>
+              {formatUsd(totalUsd)}
+            </Text>
+            <Text style={{ color: '#C9D4F5', fontSize: 13 }}>
+              {wallet.label ?? 'Wallet'} · {shortAddress(wallet.address, 6)}
+            </Text>
+          </>
+        ) : (
+          <>
+            <Text style={{ color: '#fff', fontSize: 24, fontWeight: '900' }}>
+              No wallet connected
+            </Text>
+            <Text style={{ color: '#C9D4F5', fontSize: 13 }}>
+              Connect Phantom or Solflare to see your real on-chain balance.
+              Live market prices below work without a wallet.
+            </Text>
+          </>
+        )}
         {sol ? (
           <Text style={{ color: '#fff', fontSize: 14, fontWeight: '700', marginTop: 4 }}>
             SOL {formatUsd(sol.priceUsd)}
             {sol.change24hPct !== null
               ? `  ${sol.change24hPct >= 0 ? '▲' : '▼'} ${Math.abs(sol.change24hPct).toFixed(2)}% (24h)`
               : ''}
-            {sol.source === 'sample' ? '  · sample price' : '  · CoinGecko'}
+            {'  · CoinGecko'}
           </Text>
         ) : null}
       </LinearGradient>
@@ -118,28 +133,27 @@ export default function HomeScreen({ navigation }: any) {
             Phantom and Solflare supported. Your keys stay in your wallet —
             SHARES PAY never asks for a seed phrase.
           </Text>
-          <Pressable onPress={() => navigation.navigate('WalletConnection')}>
-            <Text style={{ color: palette.primary, fontWeight: '800' }}>Connect wallet ›</Text>
-          </Pressable>
+          <Button
+            title="Connect wallet"
+            onPress={() => navigation.navigate('WalletConnection')}
+          />
         </Card>
       ) : null}
 
+      {wallet.connected && balancesError ? (
+        <ErrorBanner message={balancesError} onRetry={() => void refreshBalances()} />
+      ) : null}
+
       <Card>
-        <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-          <Text style={{ color: palette.text, fontWeight: '800', fontSize: 17 }}>Tokens</Text>
-          {pricesAreSample ? (
-            <Text style={{ color: palette.warning, fontSize: 12, fontWeight: '700' }}>
-              Sample prices (offline)
-            </Text>
-          ) : (
-            <Text style={{ color: palette.textMuted, fontSize: 12 }}>Live · CoinGecko</Text>
-          )}
-        </View>
+        <Text style={{ color: palette.text, fontWeight: '800', fontSize: 17, marginBottom: 8 }}>
+          {wallet.connected ? 'Tokens' : 'Live market'}
+        </Text>
+        <PriceStatus />
         {SUPPORTED_TOKENS.map((t) => (
           <TokenRow
             key={t.symbol}
             token={t}
-            amount={balances[t.symbol] ?? 0}
+            amount={wallet.connected ? (balances[t.symbol] ?? 0) : undefined}
             priceUsd={prices[t.symbol]?.priceUsd}
             change24hPct={prices[t.symbol]?.change24hPct}
             onPress={() => navigation.navigate('WalletBalance')}
@@ -147,21 +161,22 @@ export default function HomeScreen({ navigation }: any) {
         ))}
       </Card>
 
-      <Card>
-        <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-          <Text style={{ color: palette.text, fontWeight: '800', fontSize: 17 }}>
-            Recent transactions
-          </Text>
-          <Pressable onPress={() => navigation.navigate('Activity')}>
-            <Text style={{ color: palette.primary, fontWeight: '700' }}>See all</Text>
-          </Pressable>
-        </View>
-        {history.length === 0 ? (
-          <Text style={{ color: palette.textMuted, marginTop: 8 }}>
-            No transactions yet. Scan a merchant QR to make your first payment.
-          </Text>
-        ) : (
-          history.slice(0, 5).map((tx) => (
+      <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+        <Text style={{ color: palette.text, fontWeight: '800', fontSize: 17 }}>
+          Recent transactions
+        </Text>
+        <Pressable onPress={() => navigation.navigate('Activity')}>
+          <Text style={{ color: palette.primary, fontWeight: '700' }}>See all</Text>
+        </Pressable>
+      </View>
+      {history.length === 0 ? (
+        <EmptyState
+          title="No transactions yet"
+          message="Scan a merchant QR to make your first payment."
+        />
+      ) : (
+        <Card>
+          {history.slice(0, 5).map((tx) => (
             <Pressable
               key={tx.id}
               onPress={() => navigation.navigate('TransactionDetails', { txId: tx.id })}
@@ -174,21 +189,19 @@ export default function HomeScreen({ navigation }: any) {
               }}
             >
               <View style={{ flex: 1 }}>
-                <View style={{ flexDirection: 'row', gap: 6, alignItems: 'center' }}>
-                  <Text style={{ color: palette.text, fontWeight: '700' }}>{tx.counterparty}</Text>
-                  {tx.demo ? <DemoBadge small /> : null}
-                </View>
+                <Text style={{ color: palette.text, fontWeight: '700' }}>{tx.counterparty}</Text>
                 <Text style={{ color: palette.textMuted, fontSize: 12 }}>
                   {formatDateTime(tx.createdAt)} · {tx.status}
                 </Text>
               </View>
               <Text style={{ color: palette.text, fontWeight: '700' }}>
-                -{formatTokenAmount(tx.tokenAmount, tx.tokenSymbol)}
+                {tx.type === 'receive' ? '+' : '-'}
+                {formatTokenAmount(tx.tokenAmount, tx.tokenSymbol)}
               </Text>
             </Pressable>
-          ))
-        )}
-      </Card>
+          ))}
+        </Card>
+      )}
     </ScrollView>
   );
 }

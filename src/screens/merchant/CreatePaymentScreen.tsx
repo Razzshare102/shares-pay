@@ -1,19 +1,27 @@
 import React, { useMemo, useState } from 'react';
 import { ScrollView, Text, View } from 'react-native';
-import { AmountInput, Button, Card, DemoBadge, InfoRow, ScreenHeader } from '../../components/ui';
+import {
+  AmountInput,
+  Button,
+  Card,
+  ErrorBanner,
+  InfoRow,
+  ScreenHeader,
+} from '../../components/ui';
 import { FIAT_CURRENCIES } from '../../data/tokens';
 import { fiatToUsd } from '../../services/fiat';
-import { getPlatformFeePct, createPaymentRequest, platformFeeUsd } from '../../services/payments';
+import { createPaymentRequest } from '../../services/payments';
 import { useApp } from '../../store/AppStore';
 import { SPACING } from '../../theme';
 import { formatFiat, formatUsd, timeAgo } from '../../utils/format';
-import { ChipRow, FieldLabel, SampleBanner, useMerchantContext } from './shared';
+import { ChipRow, FieldLabel, useMerchantContext } from './shared';
 
 const EXPIRY_OPTIONS = ['5', '15', '30', '60'];
 
 export default function CreatePaymentScreen({ navigation }: any) {
-  const { palette, settings, fiatRates, saveRequest, addAudit } = useApp();
-  const { profile, isSample } = useMerchantContext();
+  const { palette, settings, fiatRates, fiatError, adminConfig, refreshPrices, saveRequest, addAudit } =
+    useApp();
+  const { profile } = useMerchantContext();
   const [amount, setAmount] = useState('');
   const [currency, setCurrency] = useState(profile?.defaultCurrency ?? settings.defaultCurrency);
   const [description, setDescription] = useState('');
@@ -21,13 +29,21 @@ export default function CreatePaymentScreen({ navigation }: any) {
   const [error, setError] = useState<string | null>(null);
 
   const amountNum = Number(amount);
-  const amountUsd = useMemo(
-    () =>
-      Number.isFinite(amountNum) && amountNum > 0
-        ? fiatToUsd(amountNum, currency, fiatRates)
-        : 0,
-    [amountNum, currency, fiatRates],
-  );
+  // Live FX only: null until real rates load (or if the currency has no rate).
+  const amountUsd = useMemo<number | null>(() => {
+    if (!fiatRates || !Number.isFinite(amountNum) || amountNum <= 0) return null;
+    try {
+      return fiatToUsd(amountNum, currency, fiatRates);
+    } catch {
+      return null;
+    }
+  }, [amountNum, currency, fiatRates]);
+  const fxRate = fiatRates
+    ? currency === 'USD'
+      ? 1
+      : (fiatRates.rates[currency] ?? null)
+    : null;
+  const feeUsd = amountUsd !== null ? (amountUsd * adminConfig.platformFeePct) / 100 : null;
 
   if (!profile) {
     return (
@@ -60,7 +76,6 @@ export default function CreatePaymentScreen({ navigation }: any) {
       fiatCurrency: currency,
       description: description.trim() || 'Payment request',
       expiryMinutes: Number(expiry),
-      demo: settings.mode === 'demo',
     });
     saveRequest(request);
     addAudit(
@@ -76,12 +91,16 @@ export default function CreatePaymentScreen({ navigation }: any) {
         title="Create payment"
         subtitle={profile.businessName}
         onBack={() => navigation.goBack()}
-        right={settings.mode === 'demo' ? <DemoBadge /> : undefined}
       />
       <ScrollView
         contentContainerStyle={{ padding: SPACING.md, gap: SPACING.md, paddingBottom: SPACING.xl }}
       >
-        {isSample ? <SampleBanner /> : null}
+        {!fiatRates ? (
+          <ErrorBanner
+            message={fiatError ?? 'Live exchange rates not loaded yet — the USDC preview needs them.'}
+            onRetry={() => void refreshPrices(true)}
+          />
+        ) : null}
         <Card style={{ gap: 12 }}>
           <AmountInput
             label={`Product price (${currency})`}
@@ -108,17 +127,29 @@ export default function CreatePaymentScreen({ navigation }: any) {
         <Card>
           <InfoRow
             label="Customer sees"
-            value={amountUsd > 0 ? formatFiat(amountNum, currency) : '—'}
+            value={
+              Number.isFinite(amountNum) && amountNum > 0
+                ? formatFiat(amountNum, currency)
+                : '—'
+            }
           />
-          <InfoRow label="You receive (USDC)" value={amountUsd > 0 ? formatUsd(amountUsd) : '—'} bold />
           <InfoRow
-            label={`Platform fee (${getPlatformFeePct()}%, paid by customer)`}
-            value={amountUsd > 0 ? formatUsd(platformFeeUsd(amountUsd)) : '—'}
+            label="You receive (USDC)"
+            value={amountUsd !== null ? formatUsd(amountUsd) : '—'}
+            bold
           />
           <InfoRow
-            label="FX rate"
-            value={`1 USD = ${(fiatRates.rates[currency] ?? 1).toFixed(4)} ${currency} (${fiatRates.source}, ${timeAgo(fiatRates.fetchedAt)})`}
+            label={`Platform fee (${adminConfig.platformFeePct}%, paid by customer)`}
+            value={feeUsd !== null ? formatUsd(feeUsd) : '—'}
           />
+          {fiatRates && fxRate !== null ? (
+            <InfoRow
+              label="FX rate"
+              value={`1 USD = ${fxRate.toFixed(4)} ${currency} (live, ${timeAgo(fiatRates.fetchedAt)})`}
+            />
+          ) : (
+            <InfoRow label="FX rate" value="Waiting for live rates…" />
+          )}
           <Text style={{ color: palette.textMuted, fontSize: 13, marginTop: 6 }}>
             The customer can pay with SOL, USDC, USDT, JUP, RAY or BONK. The
             swap settles the full USDC amount above to your settlement wallet.

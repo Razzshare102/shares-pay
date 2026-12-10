@@ -44,7 +44,7 @@ export default function OnboardingScreen({ navigation }: any) {
 
   const finish = async () => {
     await completeOnboarding();
-    navigation.replace('Login');
+    navigation.replace('WalletConnection', { afterConnect: 'Main' });
   };
 
   const next = () => {

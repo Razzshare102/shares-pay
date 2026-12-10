@@ -2,12 +2,16 @@ import { SUPPORTED_TOKENS } from '../data/tokens';
 import type { PriceQuote } from '../types';
 
 /**
- * CoinGecko is the core market-data source for SHARES PAY
- * (real-time prices, 24h change; DEX pool / OHLCV / holder data available
- * on the same API for merchant analytics).
+ * CoinGecko is the real, only market-data source for SHARES PAY
+ * (live prices + 24h change for every supported token, one batched
+ * /simple/price call). There is no fallback data: when the API cannot
+ * be reached the caller gets an error and the UI shows an error state
+ * with retry — never an invented number.
  *
- * Default: public API. If EXPO_PUBLIC_COINGECKO_API_KEY is set, requests go
- * to the Pro base URL with the key header. The key is never committed.
+ * Default: public API. If EXPO_PUBLIC_COINGECKO_API_KEY is set, requests
+ * go to the Pro base URL with the key header. The key is never committed;
+ * for a public production build route prices through the backend proxy
+ * instead of embedding a key in the app bundle.
  */
 const PRO_KEY = process.env.EXPO_PUBLIC_COINGECKO_API_KEY;
 const BASE_URL = PRO_KEY
@@ -16,69 +20,97 @@ const BASE_URL = PRO_KEY
 
 const CACHE_TTL_MS = 60_000;
 let cache: { at: number; quotes: Record<string, PriceQuote> } | null = null;
+/** Epoch ms before which we must not hit the API again (429 backoff). */
+let rateLimitedUntil = 0;
 
-export function sampleQuotes(): Record<string, PriceQuote> {
-  const now = Date.now();
-  const out: Record<string, PriceQuote> = {};
-  for (const t of SUPPORTED_TOKENS) {
-    out[t.symbol] = {
-      symbol: t.symbol,
-      priceUsd: t.samplePriceUsd,
-      change24hPct: null,
-      source: 'sample',
-      fetchedAt: now,
-    };
+export type PriceErrorKind = 'rate-limited' | 'network' | 'http' | 'empty';
+
+export class PriceFetchError extends Error {
+  kind: PriceErrorKind;
+  retryAfterSec: number | null;
+  constructor(kind: PriceErrorKind, message: string, retryAfterSec: number | null = null) {
+    super(message);
+    this.name = 'PriceFetchError';
+    this.kind = kind;
+    this.retryAfterSec = retryAfterSec;
   }
-  return out;
 }
 
+/**
+ * Fetch live USD prices for all supported tokens in one batched call.
+ * Cached for 60s. Throws PriceFetchError on failure — callers must show
+ * an error state, not substitute data.
+ */
 export async function fetchTokenPrices(
   force = false,
 ): Promise<Record<string, PriceQuote>> {
-  if (!force && cache && Date.now() - cache.at < CACHE_TTL_MS) {
+  const now = Date.now();
+  if (!force && cache && now - cache.at < CACHE_TTL_MS) {
     return cache.quotes;
   }
+  if (now < rateLimitedUntil) {
+    const retryAfterSec = Math.ceil((rateLimitedUntil - now) / 1000);
+    throw new PriceFetchError(
+      'rate-limited',
+      `CoinGecko rate limit — retrying in ${retryAfterSec}s`,
+      retryAfterSec,
+    );
+  }
+
   const ids = SUPPORTED_TOKENS.map((t) => t.coingeckoId).join(',');
   const url =
     `${BASE_URL}/simple/price?ids=${encodeURIComponent(ids)}` +
     `&vs_currencies=usd&include_24hr_change=true`;
+
+  let res: Response;
   try {
-    const res = await fetch(url, {
+    res = await fetch(url, {
       headers: PRO_KEY ? { 'x-cg-pro-api-key': PRO_KEY } : undefined,
     });
-    if (!res.ok) throw new Error(`CoinGecko HTTP ${res.status}`);
-    const json = (await res.json()) as Record<
-      string,
-      { usd?: number; usd_24h_change?: number }
-    >;
-    const now = Date.now();
-    const quotes: Record<string, PriceQuote> = {};
-    for (const t of SUPPORTED_TOKENS) {
-      const row = json[t.coingeckoId];
-      if (row && typeof row.usd === 'number') {
-        quotes[t.symbol] = {
-          symbol: t.symbol,
-          priceUsd: row.usd,
-          change24hPct:
-            typeof row.usd_24h_change === 'number' ? row.usd_24h_change : null,
-          source: 'coingecko',
-          fetchedAt: now,
-        };
-      } else {
-        quotes[t.symbol] = {
-          symbol: t.symbol,
-          priceUsd: t.samplePriceUsd,
-          change24hPct: null,
-          source: 'sample',
-          fetchedAt: now,
-        };
-      }
-    }
-    cache = { at: now, quotes };
-    return quotes;
   } catch {
-    // Network/rate-limit failure: fall back to clearly-flagged sample prices
-    // so the UI never shows a blank or silently-wrong number.
-    return cache?.quotes ?? sampleQuotes();
+    throw new PriceFetchError(
+      'network',
+      'Could not reach CoinGecko. Check your connection and retry.',
+    );
   }
+
+  if (res.status === 429) {
+    const retryHeader = Number(res.headers.get('retry-after'));
+    const retryAfterSec =
+      Number.isFinite(retryHeader) && retryHeader > 0 ? retryHeader : 60;
+    rateLimitedUntil = Date.now() + retryAfterSec * 1000;
+    throw new PriceFetchError(
+      'rate-limited',
+      `CoinGecko rate limit — retrying in ${retryAfterSec}s`,
+      retryAfterSec,
+    );
+  }
+  if (!res.ok) {
+    throw new PriceFetchError('http', `CoinGecko request failed (HTTP ${res.status})`);
+  }
+
+  const json = (await res.json()) as Record<
+    string,
+    { usd?: number; usd_24h_change?: number }
+  >;
+  const fetchedAt = Date.now();
+  const quotes: Record<string, PriceQuote> = {};
+  for (const t of SUPPORTED_TOKENS) {
+    const row = json[t.coingeckoId];
+    if (row && typeof row.usd === 'number') {
+      quotes[t.symbol] = {
+        symbol: t.symbol,
+        priceUsd: row.usd,
+        change24hPct:
+          typeof row.usd_24h_change === 'number' ? row.usd_24h_change : null,
+        fetchedAt,
+      };
+    }
+    // Missing row: token is simply absent from quotes; UI shows a dash.
+  }
+  if (Object.keys(quotes).length === 0) {
+    throw new PriceFetchError('empty', 'CoinGecko returned no prices. Retry shortly.');
+  }
+  cache = { at: fetchedAt, quotes };
+  return quotes;
 }

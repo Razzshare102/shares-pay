@@ -103,8 +103,14 @@ Rate limits: 300 req/min/IP globally, 30/min on `/auth`, 60/min on
 - With `EXPO_PUBLIC_COINGECKO_API_KEY` set, the app switches to the Pro
   base `https://pro-api.coingecko.com/api/v3` with the
   `x-cg-pro-api-key` header. Never commit a real key.
-- Prices drive balance valuation and payment calculation; when offline,
-  clearly-flagged sample prices are used (never presented as live).
+- Prices drive balance valuation and payment calculation. One batched
+  call covers all tokens; responses are cached 60 s with a visible
+  last-updated timestamp. HTTP 429 triggers backoff honoring
+  `Retry-After`, with a visible rate-limit note. On failure the UI shows
+  an error state with retry — prices are never substituted.
+- Security: `EXPO_PUBLIC_*` keys are embedded in the app bundle. Use a
+  key only in your own build; for public production, proxy CoinGecko
+  through the backend and keep the key server-side.
 
 ### Jupiter Swap API v6
 
@@ -135,7 +141,7 @@ Rate limits: 300 req/min/IP globally, 30/min on `/auth`, 60/min on
 
 - `https://open.er-api.com/v6/latest/USD` (free, no key), rates per
   1 USD for USD, EUR, GBP, BDT, INR, PKR, NGN, AED, CAD, AUD.
-- The UI shows the rate, its source (live/sample), and fetch time.
+- The UI shows the live rate and fetch time; failures show an error state.
 
 ### Supported tokens
 

@@ -16,15 +16,16 @@ declared in `app.json`.
 
 ```bash
 npm install --legacy-peer-deps
-cp .env.example .env        # optional; demo mode needs zero config
+cp .env.example .env        # optional; public CoinGecko API needs no key
 npm run typecheck           # tsc --noEmit
-npm run export:web          # web demo smoke test (dist/)
+npm run export:web          # web build smoke test (dist/)
 npx expo start              # dev server (Expo Go / dev build)
 ```
 
 Note: NFC (`react-native-nfc-manager`) and Mobile Wallet Adapter are
 native modules — they need a development build or the release APK, not
-Expo Go. The web export stubs them and runs the full demo flow.
+Expo Go. The web export stubs them; live CoinGecko data works on web and
+wallet actions direct the user to the Android app.
 
 ## 2. Generate the native Android project
 
@@ -115,7 +116,7 @@ Remote push needs Firebase Cloud Messaging:
 
 ## 8. Configuration
 
-See `.env.example`. All values are optional for demo mode:
+See `.env.example`. All values are optional:
 
 - `EXPO_PUBLIC_COINGECKO_API_KEY` — CoinGecko Pro base URL (never commit
   a real key; use EAS secrets / CI env for release builds).
@@ -125,7 +126,9 @@ See `.env.example`. All values are optional for demo mode:
 ## 9. Release checklist
 
 - [ ] `npm run typecheck` clean, web export succeeds
-- [ ] Demo payment completes end-to-end (labeled DEMO)
+- [ ] Live CoinGecko prices load with timestamp; error state + retry on failure
+- [ ] Wallet connects (Phantom/Solflare) and real balances show
+- [ ] Real payment settles USDC to merchant and verifies on-chain
 - [ ] Live wallet connect (Phantom/Solflare) on a real device
 - [ ] QR scan + merchant QR generation on device
 - [ ] NFC tap handoff (or QR fallback) on NFC hardware

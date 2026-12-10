@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Pressable, ScrollView, Text, View } from 'react-native';
-import { AmountInput, Button, Card, DemoBadge, ScreenHeader } from '../../components/ui';
+import { AmountInput, Button, Card, ScreenHeader } from '../../components/ui';
 import { FIAT_CURRENCIES } from '../../data/tokens';
 import {
   LOGO_COLORS,
@@ -8,7 +8,7 @@ import {
   MERCHANT_COUNTRIES,
 } from '../../services/merchant';
 import { useApp } from '../../store/AppStore';
-import { RADIUS, SPACING } from '../../theme';
+import { SPACING } from '../../theme';
 import { isValidSolanaAddress, randomId } from '../../utils/format';
 import type { MerchantProfile } from '../../types';
 import { ChipRow, FieldLabel, MerchantAvatar } from './shared';
@@ -21,7 +21,7 @@ export default function MerchantRegistrationScreen({ navigation }: any) {
   const [category, setCategory] = useState(merchant?.category ?? 'Café');
   const [currency, setCurrency] = useState(merchant?.defaultCurrency ?? settings.defaultCurrency);
   const [settlementWallet, setSettlementWallet] = useState(
-    merchant?.settlementWallet ?? wallet.address ?? '',
+    merchant?.settlementWallet ?? (wallet.connected ? wallet.address ?? '' : ''),
   );
   const [error, setError] = useState<string | null>(null);
 
@@ -47,7 +47,6 @@ export default function MerchantRegistrationScreen({ navigation }: any) {
       settlementWallet: settlementWallet.trim(),
       notificationsEnabled: merchant?.notificationsEnabled ?? true,
       createdAt: merchant?.createdAt ?? Date.now(),
-      demo: settings.mode === 'demo',
     };
     saveMerchant(profile);
     addAudit(
@@ -67,15 +66,13 @@ export default function MerchantRegistrationScreen({ navigation }: any) {
       <ScrollView
         contentContainerStyle={{ padding: SPACING.md, gap: SPACING.md, paddingBottom: SPACING.xl }}
       >
-        {settings.mode === 'demo' ? <DemoBadge /> : null}
-
         <Card style={{ alignItems: 'center', gap: 12, paddingVertical: 24 }}>
           <MerchantAvatar profile={{ logoInitial, logoColor }} size={72} />
           <Text style={{ color: palette.text, fontWeight: '800', fontSize: 18 }}>
             {businessName.trim() || 'Your business'}
           </Text>
           <Text style={{ color: palette.textMuted, fontSize: 13 }}>
-            Logo placeholder — pick a color; upload comes with the backend account.
+            Your logo initial — pick a color.
           </Text>
           <View style={{ flexDirection: 'row', gap: 10 }}>
             {LOGO_COLORS.map((color) => (
@@ -137,7 +134,6 @@ export default function MerchantRegistrationScreen({ navigation }: any) {
           title={merchant ? 'Save merchant profile' : 'Register merchant'}
           onPress={submit}
         />
-        <View style={{ borderRadius: RADIUS.card }} />
       </ScrollView>
     </View>
   );

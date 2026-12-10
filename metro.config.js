@@ -3,8 +3,8 @@ const { getDefaultConfig } = require('expo/metro-config');
 const config = getDefaultConfig(__dirname);
 
 // Native-only modules that have no web implementation. On web they resolve to
-// an empty module; app code guards every use behind a Platform check and
-// falls back (demo wallet / QR instead of NFC).
+// an empty module; app code guards every use behind a Platform check (wallet
+// connection directs to the Android app; NFC falls back to QR).
 const WEB_STUBS = new Set([
   'react-native-nfc-manager',
   '@solana-mobile/mobile-wallet-adapter-protocol-web3js',

@@ -26,7 +26,6 @@ export function createPaymentRequest(params: {
   fiatCurrency: string;
   description: string;
   expiryMinutes?: number;
-  demo: boolean;
 }): PaymentRequest {
   const now = Date.now();
   return {
@@ -38,7 +37,6 @@ export function createPaymentRequest(params: {
     description: params.description,
     createdAt: now,
     expiresAt: now + (params.expiryMinutes ?? 15) * 60_000,
-    demo: params.demo,
   };
 }
 
@@ -56,7 +54,6 @@ export function encodePaymentPayload(req: PaymentRequest): string {
     currency: req.fiatCurrency,
     desc: req.description,
     exp: String(req.expiresAt),
-    demo: req.demo ? '1' : '0',
   });
   return `sharespay://pay?${qs.toString()}`;
 }
@@ -76,7 +73,6 @@ export function decodePaymentPayload(raw: string): PaymentRequest | null {
           description: j.description ?? '',
           createdAt: j.createdAt ?? Date.now(),
           expiresAt: j.expiresAt ?? Date.now() + 15 * 60_000,
-          demo: Boolean(j.demo),
         };
       }
       return null;
@@ -97,7 +93,6 @@ export function decodePaymentPayload(raw: string): PaymentRequest | null {
       description: p.get('desc') ?? '',
       createdAt: Date.now(),
       expiresAt: Number(p.get('exp')) || Date.now() + 15 * 60_000,
-      demo: p.get('demo') === '1',
     };
   } catch {
     return null;

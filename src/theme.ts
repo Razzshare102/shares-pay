@@ -22,7 +22,6 @@ export interface Palette {
   success: string;
   danger: string;
   warning: string;
-  demoBadge: string;
   onPrimary: string;
 }
 
@@ -39,7 +38,6 @@ export const LIGHT: Palette = {
   success: '#0E9F6E',
   danger: '#E02424',
   warning: '#D97706',
-  demoBadge: '#D97706',
   onPrimary: '#FFFFFF',
 };
 
@@ -56,7 +54,6 @@ export const DARK: Palette = {
   success: '#34D399',
   danger: '#F87171',
   warning: '#FBBF24',
-  demoBadge: '#FBBF24',
   onPrimary: '#FFFFFF',
 };
 

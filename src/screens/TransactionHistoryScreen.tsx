@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { FlatList, Pressable, Text, View } from 'react-native';
-import { Card, DemoBadge, ScreenHeader } from '../components/ui';
+import { Card, EmptyState, ScreenHeader } from '../components/ui';
 import { useApp } from '../store/AppStore';
 import { RADIUS, SPACING } from '../theme';
 import { formatDateTime, formatFiat, formatTokenAmount, formatUsd } from '../utils/format';
@@ -41,13 +41,10 @@ export default function TransactionHistoryScreen({ navigation }: any) {
       <Card>
         <View style={{ flexDirection: 'row', justifyContent: 'space-between', gap: 12 }}>
           <View style={{ flex: 1 }}>
-            <View style={{ flexDirection: 'row', gap: 6, alignItems: 'center' }}>
-              <Text style={{ color: palette.text, fontWeight: '800' }} numberOfLines={1}>
-                {item.type === 'receive' ? 'From ' : ''}
-                {item.counterparty}
-              </Text>
-              {item.demo ? <DemoBadge small /> : null}
-            </View>
+            <Text style={{ color: palette.text, fontWeight: '800' }} numberOfLines={1}>
+              {item.type === 'receive' ? 'From ' : ''}
+              {item.counterparty}
+            </Text>
             <Text style={{ color: palette.textMuted, fontSize: 12, marginTop: 2 }}>
               {formatDateTime(item.createdAt)} · {item.type}
               {item.fiatAmount !== null && item.fiatCurrency
@@ -95,12 +92,14 @@ export default function TransactionHistoryScreen({ navigation }: any) {
         renderItem={renderItem}
         contentContainerStyle={{ padding: SPACING.md, paddingBottom: SPACING.xl }}
         ListEmptyComponent={
-          <Card>
-            <Text style={{ color: palette.textMuted }}>
-              No {filter === 'All' ? '' : filter.toLowerCase() + ' '}transactions yet.
-              Payments and transfers will appear here.
-            </Text>
-          </Card>
+          <EmptyState
+            title="No transactions yet"
+            message={
+              filter === 'All'
+                ? 'Payments and transfers will appear here once you make one.'
+                : `No ${filter.toLowerCase()} transactions yet.`
+            }
+          />
         }
       />
     </View>

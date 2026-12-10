@@ -3,7 +3,6 @@ import { Text } from 'react-native';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import HomeScreen from '../screens/HomeScreen';
-import LoginScreen from '../screens/LoginScreen';
 import NFCPaymentScreen from '../screens/NFCPaymentScreen';
 import OnboardingScreen from '../screens/OnboardingScreen';
 import PayScreen from '../screens/PayScreen';
@@ -16,7 +15,6 @@ import ProfileScreen from '../screens/ProfileScreen';
 import QRPaymentScreen from '../screens/QRPaymentScreen';
 import QRScannerScreen from '../screens/QRScannerScreen';
 import ReceiveMoneyScreen from '../screens/ReceiveMoneyScreen';
-import RegistrationScreen from '../screens/RegistrationScreen';
 import SecuritySettingsScreen from '../screens/SecuritySettingsScreen';
 import SendMoneyScreen from '../screens/SendMoneyScreen';
 import SplashScreen from '../screens/SplashScreen';
@@ -91,8 +89,6 @@ export default function AppNavigator() {
     >
       <Stack.Screen name="Splash" component={SplashScreen} />
       <Stack.Screen name="Onboarding" component={OnboardingScreen} />
-      <Stack.Screen name="Login" component={LoginScreen} />
-      <Stack.Screen name="Registration" component={RegistrationScreen} />
       <Stack.Screen name="Main" component={MainTabs} />
       <Stack.Screen name="WalletConnection" component={WalletConnectionScreen} />
       <Stack.Screen name="WalletBalance" component={WalletBalanceScreen} />

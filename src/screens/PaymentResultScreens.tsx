@@ -1,9 +1,9 @@
 import React from 'react';
 import { Linking, ScrollView, Text, View } from 'react-native';
-import { Button, Card, DemoBadge, InfoRow } from '../components/ui';
+import { Button, Card, InfoRow } from '../components/ui';
 import { explorerTxUrl } from '../services/solana';
 import { useApp } from '../store/AppStore';
-import { RADIUS, SPACING } from '../theme';
+import { SPACING } from '../theme';
 import { formatFiat, formatTokenAmount, formatUsd, shortAddress } from '../utils/format';
 
 export function PaymentSuccessScreen({ navigation, route }: any) {
@@ -29,19 +29,21 @@ export function PaymentSuccessScreen({ navigation, route }: any) {
           <Text style={{ color: '#fff', fontSize: 48, fontWeight: '900' }}>✓</Text>
         </View>
         <Text style={{ color: palette.text, fontSize: 26, fontWeight: '900' }}>
-          Payment successful
+          {tx?.type === 'send' ? 'Transfer submitted' : 'Payment successful'}
         </Text>
-        {tx?.demo ? <DemoBadge /> : null}
         <Text style={{ color: palette.textMuted, textAlign: 'center' }}>
-          {tx?.demo
-            ? 'Simulated demo payment. No real funds moved.'
+          {tx?.type === 'send'
+            ? 'Submitted to Solana. Check Activity for confirmation status.'
             : 'Verified on Solana. The merchant received USDC settlement.'}
         </Text>
       </View>
 
       {tx ? (
         <Card>
-          <InfoRow label="Merchant" value={tx.counterparty} />
+          <InfoRow
+            label={tx.type === 'send' ? 'Recipient' : 'Merchant'}
+            value={tx.counterparty}
+          />
           {tx.fiatAmount !== null && tx.fiatCurrency ? (
             <InfoRow label="Amount" value={formatFiat(tx.fiatAmount, tx.fiatCurrency)} />
           ) : null}
@@ -57,7 +59,7 @@ export function PaymentSuccessScreen({ navigation, route }: any) {
         </Card>
       ) : null}
 
-      {tx && !tx.demo && tx.signature ? (
+      {tx?.signature ? (
         <Button
           title="View on Solana Explorer"
           variant="secondary"
@@ -120,7 +122,6 @@ export function PaymentFailedScreen({ navigation, route }: any) {
         variant="secondary"
         onPress={() => navigation.navigate('Main', { screen: 'Pay' })}
       />
-      <View style={{ borderRadius: RADIUS.card }} />
     </ScrollView>
   );
 }

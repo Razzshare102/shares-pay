@@ -229,7 +229,6 @@ create table if not exists public.transactions (
   signature text,
   status text not null default 'pending'
     check (status in ('pending', 'processing', 'confirmed', 'failed', 'refunded')),
-  demo boolean not null default false,
   created_at timestamptz not null default now()
 );
 create index if not exists idx_transactions_user on public.transactions (user_id, created_at desc);

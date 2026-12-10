@@ -1,4 +1,3 @@
-export type AppMode = 'demo' | 'live';
 export type ThemeName = 'light' | 'dark';
 
 export interface SupportedToken {
@@ -8,8 +7,6 @@ export interface SupportedToken {
   decimals: number;
   coingeckoId: string;
   color: string;
-  /** Fallback USD price used only when live pricing is unavailable (flagged in UI). */
-  samplePriceUsd: number;
 }
 
 export interface TokenBalance {
@@ -22,21 +19,14 @@ export interface PriceQuote {
   symbol: string;
   priceUsd: number;
   change24hPct: number | null;
-  source: 'coingecko' | 'sample';
   fetchedAt: number;
 }
 
 export interface WalletState {
   connected: boolean;
   address: string | null;
-  kind: 'demo' | 'mobile-wallet-adapter' | null;
+  kind: 'mobile-wallet-adapter' | null;
   label: string | null;
-}
-
-export interface UserProfile {
-  name: string;
-  email: string | null;
-  authMethod: 'email' | 'google' | 'wallet' | 'guest';
 }
 
 export type TxStatus = 'Pending' | 'Processing' | 'Confirmed' | 'Failed' | 'Refunded';
@@ -55,7 +45,6 @@ export interface TxRecord {
   platformFeeUsd: number;
   signature: string | null;
   status: TxStatus;
-  demo: boolean;
   createdAt: number;
   description?: string;
   reference?: string;
@@ -70,7 +59,6 @@ export interface PaymentRequest {
   description: string;
   createdAt: number;
   expiresAt: number;
-  demo: boolean;
 }
 
 export interface SwapQuoteInfo {
@@ -92,7 +80,6 @@ export interface FiatRates {
   base: 'USD';
   rates: Record<string, number>;
   fetchedAt: number;
-  source: 'live' | 'sample';
 }
 
 export interface MerchantProfile {
@@ -108,7 +95,6 @@ export interface MerchantProfile {
   settlementWallet: string;
   notificationsEnabled: boolean;
   createdAt: number;
-  demo: boolean;
 }
 
 export interface AdminConfig {
@@ -124,5 +110,4 @@ export interface AuditEntry {
   actor: string;
   detail: string;
   createdAt: number;
-  demo: boolean;
 }

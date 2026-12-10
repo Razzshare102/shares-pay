@@ -1,6 +1,6 @@
 import React from 'react';
 import { Pressable, ScrollView, Text, View } from 'react-native';
-import { Button, Card, DemoBadge, InfoRow, ScreenHeader } from '../components/ui';
+import { Button, Card, InfoRow, ScreenHeader } from '../components/ui';
 import { useApp } from '../store/AppStore';
 import { RADIUS, SPACING } from '../theme';
 import { shortAddress } from '../utils/format';
@@ -37,13 +37,8 @@ function MenuRow({
 }
 
 export default function ProfileScreen({ navigation }: any) {
-  const { palette, user, settings, wallet, merchant, signOut } = useApp();
-  const initials = (user?.name ?? 'G')
-    .split(' ')
-    .map((p) => p[0])
-    .slice(0, 2)
-    .join('')
-    .toUpperCase();
+  const { palette, settings, wallet, merchant, disconnectWallet } = useApp();
+  const connected = wallet.connected && wallet.address;
 
   return (
     <View style={{ flex: 1, backgroundColor: palette.background }}>
@@ -60,28 +55,32 @@ export default function ProfileScreen({ navigation }: any) {
               justifyContent: 'center',
             }}
           >
-            <Text style={{ color: '#fff', fontWeight: '900', fontSize: 24 }}>{initials}</Text>
+            <Text style={{ color: '#fff', fontWeight: '900', fontSize: 24 }}>S</Text>
           </View>
-          <View style={{ flex: 1 }}>
-            <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center' }}>
-              <Text style={{ color: palette.text, fontWeight: '900', fontSize: 20 }}>
-                {user?.name ?? 'Guest'}
-              </Text>
-              {settings.mode === 'demo' ? <DemoBadge small /> : null}
-            </View>
-            <Text style={{ color: palette.textMuted }}>
-              {user?.email ?? `Signed in via ${user?.authMethod ?? 'guest'}`}
+          <View style={{ flex: 1, gap: 2 }}>
+            <Text style={{ color: palette.text, fontWeight: '900', fontSize: 20 }}>
+              {connected ? (wallet.label ?? 'Connected wallet') : 'No wallet connected'}
             </Text>
-            <Text style={{ color: palette.textMuted, fontSize: 13 }}>
-              {wallet.connected && wallet.address
-                ? `${wallet.label ?? 'Wallet'} · ${shortAddress(wallet.address, 6)}`
-                : 'No wallet connected'}
+            <Text style={{ color: palette.textMuted }}>
+              {connected
+                ? shortAddress(wallet.address as string, 8)
+                : 'Connect Phantom or Solflare to pay and see balances.'}
+            </Text>
+            <Text style={{ color: connected ? palette.success : palette.textMuted, fontSize: 13, fontWeight: '700' }}>
+              {connected ? '● Connected · Solana mainnet' : 'Live prices available without a wallet'}
             </Text>
           </View>
         </Card>
 
+        {!connected ? (
+          <Button
+            title="Connect wallet"
+            onPress={() => navigation.navigate('WalletConnection')}
+          />
+        ) : null}
+
         <Card>
-          <InfoRow label="Mode" value={settings.mode === 'demo' ? 'Demo (simulated)' : 'Live (Solana mainnet)'} />
+          <InfoRow label="Network" value="Solana mainnet" />
           <InfoRow label="Default currency" value={settings.defaultCurrency} />
           <InfoRow label="Theme" value={settings.theme} />
           <InfoRow label="Notifications" value={settings.notificationsEnabled ? 'On' : 'Off'} />
@@ -90,12 +89,12 @@ export default function ProfileScreen({ navigation }: any) {
         <Card>
           <MenuRow
             label="Wallet connection"
-            hint="Phantom, Solflare, demo wallet"
+            hint="Phantom and Solflare via Mobile Wallet Adapter"
             onPress={() => navigation.navigate('WalletConnection')}
           />
           <MenuRow
             label="Wallet balance"
-            hint="Token balances and prices"
+            hint="Real token balances and live prices"
             onPress={() => navigation.navigate('WalletBalance')}
           />
           <MenuRow
@@ -104,7 +103,7 @@ export default function ProfileScreen({ navigation }: any) {
             onPress={() => navigation.navigate('ReceiveMoney')}
           />
           <MenuRow
-            label={merchant ? 'Merchant dashboard' : 'Become a merchant'}
+            label={merchant ? 'Merchant Dashboard' : 'Become a Merchant'}
             hint={
               merchant
                 ? `${merchant.businessName} · revenue, QR payments, analytics`
@@ -114,21 +113,14 @@ export default function ProfileScreen({ navigation }: any) {
               navigation.navigate(merchant ? 'MerchantDashboard' : 'MerchantRegistration')
             }
           />
-          {settings.mode === 'demo' && !merchant ? (
-            <MenuRow
-              label="Merchant dashboard (sample)"
-              hint="Preview with simulated merchant data"
-              onPress={() => navigation.navigate('MerchantDashboard')}
-            />
-          ) : null}
           <MenuRow
-            label="Admin (demo)"
+            label="Admin"
             hint="Platform stats, tokens, fees, audit log"
             onPress={() => navigation.navigate('AdminDashboard')}
           />
           <MenuRow
             label="Security & settings"
-            hint="Mode, theme, currency, notifications"
+            hint="Theme, currency, notifications"
             onPress={() => navigation.navigate('SecuritySettings')}
           />
         </Card>
@@ -141,13 +133,9 @@ export default function ProfileScreen({ navigation }: any) {
           </Text>
         </Card>
 
-        <Button
-          title="Log out"
-          variant="danger"
-          onPress={() => {
-            void signOut().then(() => navigation.replace('Login'));
-          }}
-        />
+        {connected ? (
+          <Button title="Disconnect wallet" variant="danger" onPress={disconnectWallet} />
+        ) : null}
       </ScrollView>
     </View>
   );

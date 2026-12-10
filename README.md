@@ -28,21 +28,46 @@ change drive every quote, balance valuation, and payment calculation.
 Duplicate-payment and request-expiry guards are enforced before every
 payment. Platform fee is 0.5%, disclosed before confirmation.
 
-## Demo mode vs Live mode
+## Live only — real data, no simulation
 
-| | Demo | Live |
-|---|---|---|
-| Balances | Sample (SOL/USDC/USDT/JUP/RAY/BONK) | Real, via Solana RPC |
-| Prices | CoinGecko live, flagged sample fallback offline | CoinGecko live |
-| Merchants | 3 sample merchants, demo checkout | Any merchant QR / link |
-| Payments | Simulated, **labeled DEMO everywhere** | Real Jupiter swap → USDC, wallet-signed, on-chain verified |
-| Wallet | Demo wallet | Phantom / Solflare (Mobile Wallet Adapter, Android/Seeker) |
+SHARES PAY has one mode: **live**. Every number on screen is real or the
+screen shows a loading/error state — nothing is simulated or substituted.
 
-Simulated transactions are never presented as real blockchain transactions.
+| | Source |
+|---|---|
+| Token prices + 24h change | CoinGecko API (batched, 60s cache, last-updated timestamp, rate-limit backoff with visible note) |
+| Balances | Solana RPC for the connected wallet |
+| Fiat conversion | Live FX rates (open.er-api.com), timestamped |
+| Swap quotes | Jupiter ExactOut (route, price impact, slippage, fees, expiry) |
+| Payments | Real Jupiter swap → USDC to merchant, wallet-signed, verified on-chain before success |
+| Wallet | Phantom / Solflare via Mobile Wallet Adapter (Android/Seeker) |
+| Merchant / admin stats | Computed from real stored requests, transactions, and config on the device |
+
+On web there is no wallet connection (Mobile Wallet Adapter is Android
+native): live CoinGecko market data still works, and wallet actions direct
+you to install the Android app. No fake wallet or balances are ever shown.
+
+## How the CoinGecko API is used
+
+- One batched `GET /simple/price?ids=solana,usd-coin,tether,jupiter-exchange-solana,raydium,bonk&vs_currencies=usd&include_24hr_change=true`
+  call covers every supported token; responses are cached for 60 seconds
+  and refreshed automatically, with manual/pull refresh and a visible
+  "updated HH:MM:SS" timestamp.
+- HTTP 429 triggers backoff (honoring `Retry-After`) with a visible
+  "rate limited — retrying" note; failures show an error state with retry.
+  Prices are never replaced with placeholder values.
+- Default is the public API (no key). For your own build you may set
+  `EXPO_PUBLIC_COINGECKO_API_KEY` in `.env` (see `.env.example`) to use
+  the Pro base URL with the `x-cg-pro-api-key` header.
+- **Security:** an `EXPO_PUBLIC_*` key is embedded in the app bundle and
+  can be extracted. Never ship a public production build with your key
+  inside — route price requests through the backend (`backend/`) as a
+  proxy and keep the key server-side.
 
 ## Features
 
-- Onboarding, email/Google/guest login (local demo auth), registration
+- Onboarding, then wallet-first entry: connect Phantom/Solflare via Mobile
+  Wallet Adapter (the only auth; no email/password, no seed phrases)
 - Home dashboard: total USD balance, token balances, live SOL + token
   prices (CoinGecko), quick actions, recent transactions
 - Universal Pay: fiat → any token → USDC settlement with full quote
@@ -54,7 +79,7 @@ Simulated transactions are never presented as real blockchain transactions.
 - Send money (address or QR, token, amount, review, confirm) and Receive
   money (personal QR, share link, request a specific amount)
 - Transaction history + details with statuses (Pending / Processing /
-  Confirmed / Failed / Refunded), DEMO badges, Solana Explorer links
+  Confirmed / Failed / Refunded), Solana Explorer links
 - Fiat currencies: USD, EUR, GBP, BDT, INR, PKR, NGN, AED, CAD, AUD
   (live rates, timestamped)
 - Light/dark themes, brand design system (Navy `#101B35`, Blue `#3867F5`,
@@ -64,34 +89,33 @@ Simulated transactions are never presented as real blockchain transactions.
 ## Merchant mode
 
 From the Profile tab: **Become a merchant** (or Merchant dashboard once
-registered). In demo mode a sample merchant with simulated activity is
-shown first, clearly labeled DEMO.
+registered). Stats come only from your real payment requests and
+transactions; before the first payment the dashboard shows an empty state.
 
 - Registration: business name, logo initial + color, country, category,
   default fiat currency, Solana settlement wallet (validated)
 - Dashboard: total payments, today's/monthly revenue, total USDC settled,
   pending and failed counts — computed from stored payment requests and
-  transactions (plus the labeled demo seed in demo mode)
+  transactions
 - Create payment: fiat amount + currency + description + expiry → payment
   request via the shared payments service, with live FX and fee preview
 - Merchant QR: QR code, share link, copyable payload, live expiry
-  countdown, customer-checkout shortcut, demo "simulate payment received"
+  countdown, customer-checkout shortcut, paid state from real settlement
 - Analytics: revenue-by-day bars, payments-by-token, success-rate donut
   (react-native-svg)
 - Settings: edit profile, settlement wallet, default currency,
   settlement-notification toggle
 
-## Admin (demo)
+## Admin
 
-Profile → **Admin (demo)** opens one rich dashboard: platform stats
-(users, merchants, transactions, payment volume, USDC settlement volume),
-supported-token enable/disable toggles (persisted), merchant and user
-lists, payment and failed-transaction monitoring, liquidity monitoring
-(live Jupiter 10-USDC ExactOut probe per token, DEMO values only if a
-probe fails), platform-fee management (persisted and applied by the
-payments service), and a security/audit log. Platform lists are seeded
-sample data labeled DEMO; production admin access is role-gated through
-the backend admin API.
+Profile → **Admin** opens one dashboard over real on-device data: platform
+stats computed from stored transactions/requests (labeled as on-device
+records), supported-token enable/disable toggles (persisted), payment and
+failed-transaction monitoring from real history, liquidity monitoring
+(live Jupiter 10-USDC ExactOut probe per token; probe failures show an
+error, never substitute values), platform-fee management (persisted and
+applied by the payments service), and the security/audit log. Production
+admin access is role-gated through the backend admin API.
 
 ## Backend & database
 
@@ -110,17 +134,15 @@ the backend admin API.
 - `docs/API.md` — endpoint reference + Jupiter/CoinGecko/RPC integration
   notes. `docs/BUILD.md` — Android APK/AAB build, signing, EAS, FCM.
 
-## Screens (28)
+## Screens (26)
 
-1. Splash · 2. Onboarding · 3. Login · 4. Registration ·
-5. Home Dashboard · 6. Wallet Connection · 7. Wallet Balance ·
-8. Token Selection · 9. Universal Pay · 10. QR Scanner · 11. QR Payment ·
-12. NFC Payment · 13. Payment Confirmation · 14. Payment Success ·
-15. Payment Failed · 16. Send Money · 17. Receive Money ·
-18. Transaction History · 19. Transaction Details ·
-20. Merchant Registration · 21. Merchant Dashboard · 22. Create Payment ·
-23. Merchant QR · 24. Merchant Analytics · 25. Merchant Settings ·
-26. User Profile · 27. Security Settings · 28. Admin Dashboard
+Splash · Onboarding · Home Dashboard · Wallet Connection · Wallet Balance ·
+Token Selection · Universal Pay · QR Scanner · QR Payment · NFC Payment ·
+Payment Confirmation · Payment Success · Payment Failed · Send Money ·
+Receive Money · Transaction History · Transaction Details ·
+Merchant Registration · Merchant Dashboard · Create Payment · Merchant QR ·
+Merchant Analytics · Merchant Settings · Profile · Security Settings ·
+Admin Dashboard
 
 Bottom tabs: Home, Pay, Activity, Wallet, Profile. Merchant and admin
 screens are stack routes reached from Profile.
@@ -129,10 +151,10 @@ screens are stack routes reached from Profile.
 
 ```bash
 npm install --legacy-peer-deps
-cp .env.example .env   # optional; app runs with zero config in demo mode
+cp .env.example .env   # optional; public CoinGecko API needs no key
 npx expo start         # scan with Expo Go / dev build
 npm run typecheck      # tsc --noEmit
-npm run export:web     # web demo build (dist/)
+npm run export:web     # web build (dist/)
 ```
 
 Android APK/AAB: see `docs/BUILD.md` (prebuild + Gradle; package
@@ -142,8 +164,10 @@ Android APK/AAB: see `docs/BUILD.md` (prebuild + Gradle; package
 
 See `.env.example`. All optional:
 
-- `EXPO_PUBLIC_COINGECKO_API_KEY` — switches CoinGecko to the Pro base URL.
-  Without it, the public API is used. Never commit a real key.
+- `EXPO_PUBLIC_COINGECKO_API_KEY` — switches CoinGecko to the Pro base URL
+  for your own build. Without it, the public API is used. Never commit a
+  real key, and never embed one in a public production build — use the
+  backend as a proxy instead (see "How the CoinGecko API is used").
 - `EXPO_PUBLIC_SOLANA_RPC_URL` — RPC endpoint (default mainnet-beta public).
 - `EXPO_PUBLIC_API_BASE_URL` — backend API base URL.
 
@@ -152,22 +176,22 @@ See `.env.example`. All optional:
 ```
 App.tsx                     entry, theme + navigation providers
 src/
-  data/tokens.ts            supported-token allowlist (mints, decimals), demo data
+  data/tokens.ts            supported-token allowlist (mints, decimals)
   services/
-    coingecko.ts            live prices (public API / Pro via env), sample fallback
+    coingecko.ts            live CoinGecko prices (batched, cached, 429 backoff, error states)
     jupiter.ts              ExactOut quotes + swap tx building (v6)
     fiat.ts                 live FX rates for 10 currencies
     solana.ts               RPC balances, SPL transfer building, settlement verification
     wallet.ts               Mobile Wallet Adapter connect / sign-and-send
     payments.ts             payment requests, QR payload codec, expiry/duplicate guards, fees
-    merchant.ts             merchant stats, demo seed data, admin demo data
-    storage.ts              AsyncStorage data + SecureStore session
+    merchant.ts             merchant stats from real stored records
+    storage.ts              AsyncStorage persistence (real records only)
     notifications.ts        local payment notifications
-  store/AppStore.tsx        app state: mode, wallet, balances, prices, history, merchant, admin config, audit
-  components/ui.tsx         design system (Button, Card, TokenRow, headers, DEMO badge)
+  store/AppStore.tsx        app state: wallet, balances, live prices/FX, history, merchant, admin config, audit
+  components/ui.tsx         design system (Button, Card, TokenRow, headers, empty/error/price-status)
   screens/                  customer screens
   screens/merchant/         registration, dashboard, create payment, QR, analytics, settings
-  screens/admin/            admin dashboard (demo)
+  screens/admin/            admin dashboard
   navigation/               bottom tabs (Home, Pay, Activity, Wallet, Profile) + stack
 backend/                    Express + TypeScript API (auth, merchants, requests, verify, admin)
 supabase/schema.sql         PostgreSQL schema, RLS policies, seed data
@@ -179,8 +203,8 @@ Stack: Expo SDK 54, React Native 0.81, TypeScript, React Navigation,
 react-native-qrcode-svg, AsyncStorage + SecureStore.
 
 Native-only modules (NFC, Mobile Wallet Adapter) are stubbed on web via
-`metro.config.js` and guarded by platform checks, so the web demo runs the
-full demo flow in a browser.
+`metro.config.js` and guarded by platform checks. On web, live CoinGecko
+market data works and wallet actions direct the user to the Android app.
 
 ## Security notes
 

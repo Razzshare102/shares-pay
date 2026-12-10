@@ -1,6 +1,13 @@
 import React, { useState } from 'react';
-import { Pressable, RefreshControl, ScrollView, Text, View } from 'react-native';
-import { Button, Card, DemoBadge, ScreenHeader, TokenRow } from '../components/ui';
+import { RefreshControl, ScrollView, Text, View } from 'react-native';
+import {
+  Button,
+  Card,
+  ErrorBanner,
+  PriceStatus,
+  ScreenHeader,
+  TokenRow,
+} from '../components/ui';
 import { SUPPORTED_TOKENS } from '../data/tokens';
 import { useApp } from '../store/AppStore';
 import { SPACING } from '../theme';
@@ -9,20 +16,19 @@ import { formatUsd, shortAddress } from '../utils/format';
 export default function WalletBalanceScreen({ navigation }: any) {
   const {
     palette,
-    settings,
     wallet,
     balances,
+    balancesError,
     prices,
     totalUsd,
     refreshBalances,
     refreshPrices,
-    resetDemo,
   } = useApp();
   const [refreshing, setRefreshing] = useState(false);
 
   const onRefresh = async () => {
     setRefreshing(true);
-    await Promise.all([refreshPrices(), refreshBalances()]);
+    await Promise.all([refreshPrices(true), refreshBalances()]);
     setRefreshing(false);
   };
 
@@ -30,38 +36,54 @@ export default function WalletBalanceScreen({ navigation }: any) {
     <View style={{ flex: 1, backgroundColor: palette.background }}>
       <ScreenHeader
         title="Wallet balance"
-        subtitle={settings.mode === 'demo' ? 'Demo mode' : 'Live · Solana mainnet'}
+        subtitle="Live · Solana mainnet"
         onBack={() => navigation.goBack()}
-        right={settings.mode === 'demo' ? <DemoBadge /> : undefined}
       />
       <ScrollView
         contentContainerStyle={{ padding: SPACING.md, gap: SPACING.md, paddingBottom: SPACING.xl }}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => void onRefresh()} />}
       >
-        <Card style={{ gap: 6 }}>
-          <Text style={{ color: palette.textMuted, fontWeight: '600' }}>Total balance</Text>
-          <Text style={{ color: palette.text, fontSize: 34, fontWeight: '900' }}>
-            {formatUsd(totalUsd)}
-          </Text>
-          <Text style={{ color: palette.textMuted }}>
-            {wallet.connected && wallet.address
-              ? `${wallet.label ?? 'Wallet'} · ${shortAddress(wallet.address, 8)}`
-              : 'No wallet connected'}
-          </Text>
-          {!wallet.connected ? (
-            <Button title="Connect wallet" onPress={() => navigation.navigate('WalletConnection')} />
-          ) : null}
-        </Card>
+        <PriceStatus />
+
+        {wallet.connected && wallet.address ? (
+          <Card style={{ gap: 6 }}>
+            <Text style={{ color: palette.textMuted, fontWeight: '600' }}>Total balance</Text>
+            <Text style={{ color: palette.text, fontSize: 34, fontWeight: '900' }}>
+              {formatUsd(totalUsd)}
+            </Text>
+            <Text style={{ color: palette.textMuted }}>
+              {wallet.label ?? 'Wallet'} · {shortAddress(wallet.address, 8)}
+            </Text>
+          </Card>
+        ) : (
+          <Card style={{ gap: 8 }}>
+            <Text style={{ color: palette.text, fontWeight: '800', fontSize: 17 }}>
+              No wallet connected
+            </Text>
+            <Text style={{ color: palette.textMuted, lineHeight: 20 }}>
+              Connect Phantom or Solflare through the Android app to see your
+              real on-chain balances. Live prices below work without a wallet.
+            </Text>
+            <Button
+              title="Connect wallet"
+              onPress={() => navigation.navigate('WalletConnection')}
+            />
+          </Card>
+        )}
+
+        {wallet.connected && balancesError ? (
+          <ErrorBanner message={balancesError} onRetry={() => void refreshBalances()} />
+        ) : null}
 
         <Card>
           <Text style={{ color: palette.text, fontWeight: '800', fontSize: 17, marginBottom: 4 }}>
-            Token balances
+            {wallet.connected ? 'Token balances' : 'Live market'}
           </Text>
           {SUPPORTED_TOKENS.map((t) => (
             <TokenRow
               key={t.symbol}
               token={t}
-              amount={balances[t.symbol] ?? 0}
+              amount={wallet.connected ? (balances[t.symbol] ?? 0) : undefined}
               priceUsd={prices[t.symbol]?.priceUsd}
               change24hPct={prices[t.symbol]?.change24hPct}
             />
@@ -79,12 +101,6 @@ export default function WalletBalanceScreen({ navigation }: any) {
             <Button title="Receive" variant="secondary" onPress={() => navigation.navigate('ReceiveMoney')} />
           </View>
         </View>
-
-        {settings.mode === 'demo' ? (
-          <Pressable onPress={resetDemo} style={{ alignItems: 'center', padding: 8 }}>
-            <Text style={{ color: palette.primary, fontWeight: '700' }}>Reset demo balances</Text>
-          </Pressable>
-        ) : null}
       </ScrollView>
     </View>
   );

@@ -1,9 +1,10 @@
 import React from 'react';
 import { Pressable, ScrollView, Switch, Text, View } from 'react-native';
-import { Card, DemoBadge, ScreenHeader } from '../components/ui';
+import { Button, Card, InfoRow, ScreenHeader } from '../components/ui';
 import { FIAT_CURRENCIES } from '../data/tokens';
 import { useApp } from '../store/AppStore';
 import { RADIUS, SPACING } from '../theme';
+import { shortAddress } from '../utils/format';
 import type { Settings } from '../services/storage';
 
 function Segmented<T extends string>({
@@ -57,13 +58,11 @@ export default function SecuritySettingsScreen({ navigation }: any) {
   const {
     palette,
     settings,
-    setMode,
     setTheme,
     setCurrency,
     setNotifications,
     wallet,
     disconnectWallet,
-    resetDemo,
   } = useApp();
 
   return (
@@ -71,28 +70,26 @@ export default function SecuritySettingsScreen({ navigation }: any) {
       <ScreenHeader title="Security & settings" onBack={() => navigation.goBack()} />
       <ScrollView contentContainerStyle={{ padding: SPACING.md, gap: SPACING.md, paddingBottom: SPACING.xl }}>
         <Card style={{ gap: 10 }}>
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-            <Text style={{ color: palette.text, fontWeight: '800', fontSize: 16 }}>App mode</Text>
-            {settings.mode === 'demo' ? <DemoBadge small /> : null}
-          </View>
-          <Segmented
-            options={[
-              { label: 'Demo', value: 'demo' },
-              { label: 'Live', value: 'live' },
-            ]}
-            value={settings.mode}
-            onChange={setMode}
-          />
-          <Text style={{ color: palette.textMuted, fontSize: 13 }}>
-            Demo uses sample balances and simulated payments, always labeled
-            DEMO. Live connects a real wallet, real CoinGecko prices, real
-            Jupiter quotes and verified USDC settlement.
-          </Text>
-          {settings.mode === 'demo' ? (
-            <Pressable onPress={resetDemo}>
-              <Text style={{ color: palette.primary, fontWeight: '700' }}>Reset demo balances</Text>
-            </Pressable>
-          ) : null}
+          <Text style={{ color: palette.text, fontWeight: '800', fontSize: 16 }}>Wallet</Text>
+          {wallet.connected && wallet.address ? (
+            <>
+              <InfoRow label="Connected wallet" value={wallet.label ?? 'Wallet'} />
+              <InfoRow label="Address" value={shortAddress(wallet.address, 8)} />
+              <InfoRow label="Network" value="Solana mainnet" />
+              <Button title="Disconnect wallet" variant="danger" onPress={disconnectWallet} />
+            </>
+          ) : (
+            <>
+              <Text style={{ color: palette.textMuted, lineHeight: 20 }}>
+                No wallet connected. Connect Phantom or Solflare through the
+                Android app to pay, send and see your real balances.
+              </Text>
+              <Button
+                title="Connect wallet"
+                onPress={() => navigation.navigate('WalletConnection')}
+              />
+            </>
+          )}
         </Card>
 
         <Card style={{ gap: 10 }}>
@@ -162,18 +159,12 @@ export default function SecuritySettingsScreen({ navigation }: any) {
             Protect your wallet
           </Text>
           <Text style={{ color: palette.textMuted, lineHeight: 20 }}>
-            • SHARES PAY never asks for your seed phrase or private key.{'\n'}
+            • Never share your seed phrase or private key with anyone — SHARES
+            PAY will never ask for it.{'\n'}
             • Keys never leave your wallet app; we only request signatures.{'\n'}
             • Always check the merchant, amount and fees before authorizing.{'\n'}
             • Payment success is shown only after on-chain verification.
           </Text>
-          {wallet.connected ? (
-            <Pressable onPress={disconnectWallet} style={{ paddingTop: 6 }}>
-              <Text style={{ color: palette.danger, fontWeight: '800' }}>
-                Disconnect wallet ({wallet.label ?? 'connected'})
-              </Text>
-            </Pressable>
-          ) : null}
         </Card>
       </ScrollView>
     </View>

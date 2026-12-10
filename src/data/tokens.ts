@@ -12,7 +12,6 @@ export const SUPPORTED_TOKENS: SupportedToken[] = [
     decimals: 9,
     coingeckoId: 'solana',
     color: '#14F195',
-    samplePriceUsd: 172.4,
   },
   {
     symbol: 'USDC',
@@ -21,7 +20,6 @@ export const SUPPORTED_TOKENS: SupportedToken[] = [
     decimals: 6,
     coingeckoId: 'usd-coin',
     color: '#2775CA',
-    samplePriceUsd: 1,
   },
   {
     symbol: 'USDT',
@@ -30,7 +28,6 @@ export const SUPPORTED_TOKENS: SupportedToken[] = [
     decimals: 6,
     coingeckoId: 'tether',
     color: '#26A17B',
-    samplePriceUsd: 1,
   },
   {
     symbol: 'JUP',
@@ -39,7 +36,6 @@ export const SUPPORTED_TOKENS: SupportedToken[] = [
     decimals: 6,
     coingeckoId: 'jupiter-exchange-solana',
     color: '#C7F284',
-    samplePriceUsd: 0.62,
   },
   {
     symbol: 'RAY',
@@ -48,7 +44,6 @@ export const SUPPORTED_TOKENS: SupportedToken[] = [
     decimals: 6,
     coingeckoId: 'raydium',
     color: '#5AC4BE',
-    samplePriceUsd: 2.85,
   },
   {
     symbol: 'BONK',
@@ -57,7 +52,6 @@ export const SUPPORTED_TOKENS: SupportedToken[] = [
     decimals: 5,
     coingeckoId: 'bonk',
     color: '#F5A623',
-    samplePriceUsd: 0.000021,
   },
 ];
 
@@ -83,42 +77,3 @@ export const FIAT_CURRENCIES = [
   'CAD',
   'AUD',
 ] as const;
-
-export const DEMO_WALLET_ADDRESS = '7xKXtg2CW87d97TXJSDpbD5jBkheTqA83TZRuJosgAsU';
-
-export const DEMO_BALANCES: Record<string, number> = {
-  SOL: 4.25,
-  USDC: 320.5,
-  USDT: 150,
-  JUP: 480,
-  RAY: 95,
-  BONK: 2500000,
-};
-
-export interface DemoMerchant {
-  name: string;
-  category: string;
-  wallet: string;
-  currency: string;
-}
-
-export const DEMO_MERCHANTS: DemoMerchant[] = [
-  {
-    name: 'Dhaka Coffee House',
-    category: 'Café',
-    wallet: '9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM',
-    currency: 'BDT',
-  },
-  {
-    name: 'Shares Mart',
-    category: 'Retail',
-    wallet: 'HN7cABqLq46Es1jh92dQQisAq662SmxELLLsHHe4YWrH',
-    currency: 'USD',
-  },
-  {
-    name: 'Tech Gadgets BD',
-    category: 'Electronics',
-    wallet: 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v',
-    currency: 'BDT',
-  },
-];

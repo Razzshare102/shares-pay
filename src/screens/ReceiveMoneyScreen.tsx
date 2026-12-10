@@ -1,35 +1,35 @@
 import React, { useMemo, useState } from 'react';
 import { Alert, Pressable, ScrollView, Share, Text, View } from 'react-native';
 import QRCode from 'react-native-qrcode-svg';
-import { AmountInput, Button, Card, DemoBadge, ScreenHeader } from '../components/ui';
-import { DEMO_WALLET_ADDRESS, FIAT_CURRENCIES } from '../data/tokens';
+import { AmountInput, Button, Card, ScreenHeader } from '../components/ui';
+import { FIAT_CURRENCIES } from '../data/tokens';
 import { createPaymentRequest, encodePaymentPayload } from '../services/payments';
 import { useApp } from '../store/AppStore';
 import { RADIUS, SPACING } from '../theme';
 
 export default function ReceiveMoneyScreen({ navigation }: any) {
-  const { palette, settings, wallet, user, saveRequest } = useApp();
+  const { palette, settings, wallet, merchant, saveRequest } = useApp();
   const [amount, setAmount] = useState('');
   const [currency, setCurrency] = useState<string>(settings.defaultCurrency);
   const [description, setDescription] = useState('');
-  const address = wallet.address ?? DEMO_WALLET_ADDRESS;
-  const isDemo = settings.mode === 'demo' || !wallet.connected;
+  const address = wallet.connected ? wallet.address : null;
+  const receiverName = merchant?.businessName ?? 'SHARES PAY user';
 
   const requestPayload = useMemo(() => {
+    if (!address) return null;
     const amt = Number(amount);
     if (!Number.isFinite(amt) || amt <= 0) return null;
     const req = createPaymentRequest({
-      merchantName: user?.name ?? 'SHARES PAY user',
+      merchantName: receiverName,
       merchantWallet: address,
       fiatAmount: amt,
       fiatCurrency: currency,
       description: description || 'Payment request',
-      demo: isDemo,
     });
     return { req, payload: encodePaymentPayload(req) };
     // Regenerate only when the meaningful fields change.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [amount, currency, description, address, isDemo]);
+  }, [amount, currency, description, address, receiverName]);
 
   const shareLink = async (text: string) => {
     try {
@@ -39,14 +39,40 @@ export default function ReceiveMoneyScreen({ navigation }: any) {
     }
   };
 
+  if (!address) {
+    return (
+      <View style={{ flex: 1, backgroundColor: palette.background }}>
+        <ScreenHeader title="Receive money" onBack={() => navigation.goBack()} />
+        <ScrollView contentContainerStyle={{ padding: SPACING.md, gap: SPACING.md }}>
+          <Card style={{ gap: 10, paddingVertical: 24 }}>
+            <Text style={{ color: palette.text, fontWeight: '800', fontSize: 18 }}>
+              Connect your wallet to receive
+            </Text>
+            <Text style={{ color: palette.textMuted, lineHeight: 21 }}>
+              Your receive QR and payment links use your real Solana wallet
+              address, so connect Phantom or Solflare through the Android app
+              first. Nothing is shown until a wallet is connected.
+            </Text>
+            <Button
+              title="Connect wallet"
+              onPress={() => navigation.navigate('WalletConnection')}
+            />
+          </Card>
+        </ScrollView>
+      </View>
+    );
+  }
+
   return (
     <View style={{ flex: 1, backgroundColor: palette.background }}>
       <ScreenHeader title="Receive money" onBack={() => navigation.goBack()} />
       <ScrollView contentContainerStyle={{ padding: SPACING.md, gap: SPACING.md, paddingBottom: SPACING.xl }}>
-        {isDemo ? <DemoBadge /> : null}
         <Card style={{ alignItems: 'center', gap: 12, paddingVertical: 24 }}>
           <Text style={{ color: palette.text, fontWeight: '800', fontSize: 16 }}>
             {requestPayload ? 'Payment request QR' : 'Your wallet QR'}
+          </Text>
+          <Text style={{ color: palette.textMuted, fontSize: 13 }}>
+            {wallet.label ?? 'Wallet'} · Solana mainnet
           </Text>
           <View style={{ backgroundColor: '#fff', padding: 16, borderRadius: RADIUS.card }}>
             <QRCode value={requestPayload?.payload ?? address} size={210} />

@@ -1,15 +1,15 @@
 import React, { useState } from 'react';
 import { Alert, ScrollView, Switch, Text, View } from 'react-native';
-import { AmountInput, Button, Card, DemoBadge, InfoRow, ScreenHeader } from '../../components/ui';
+import { AmountInput, Button, Card, InfoRow, ScreenHeader } from '../../components/ui';
 import { FIAT_CURRENCIES } from '../../data/tokens';
 import { useApp } from '../../store/AppStore';
 import { SPACING } from '../../theme';
 import { formatDateTime, isValidSolanaAddress } from '../../utils/format';
-import { ChipRow, FieldLabel, MerchantAvatar, SampleBanner, useMerchantContext } from './shared';
+import { ChipRow, FieldLabel, MerchantAvatar, useMerchantContext } from './shared';
 
 export default function MerchantSettingsScreen({ navigation }: any) {
-  const { palette, settings, merchant, saveMerchant, addAudit } = useApp();
-  const { profile, isSample } = useMerchantContext();
+  const { palette, settings, wallet, saveMerchant, addAudit } = useApp();
+  const { profile } = useMerchantContext();
   const [businessName, setBusinessName] = useState(profile?.businessName ?? '');
   const [currency, setCurrency] = useState(profile?.defaultCurrency ?? settings.defaultCurrency);
   const [settlementWallet, setSettlementWallet] = useState(profile?.settlementWallet ?? '');
@@ -52,7 +52,6 @@ export default function MerchantSettingsScreen({ navigation }: any) {
       defaultCurrency: currency,
       settlementWallet: settlementWallet.trim(),
       notificationsEnabled: notifications,
-      demo: settings.mode === 'demo' ? profile.demo : false,
     });
     addAudit('merchant.settings_updated', profile.businessName);
     setError(null);
@@ -84,13 +83,10 @@ export default function MerchantSettingsScreen({ navigation }: any) {
         title="Merchant settings"
         subtitle={profile.businessName}
         onBack={() => navigation.goBack()}
-        right={settings.mode === 'demo' ? <DemoBadge /> : undefined}
       />
       <ScrollView
         contentContainerStyle={{ padding: SPACING.md, gap: SPACING.md, paddingBottom: SPACING.xl }}
       >
-        {isSample ? <SampleBanner /> : null}
-
         <Card style={{ flexDirection: 'row', alignItems: 'center', gap: 14 }}>
           <MerchantAvatar profile={profile} />
           <View style={{ flex: 1 }}>
@@ -128,6 +124,16 @@ export default function MerchantSettingsScreen({ navigation }: any) {
               setSaved(false);
             }}
           />
+          {wallet.connected && wallet.address && settlementWallet !== wallet.address ? (
+            <Button
+              title="Use connected wallet"
+              variant="secondary"
+              onPress={() => {
+                setSettlementWallet(wallet.address ?? '');
+                setSaved(false);
+              }}
+            />
+          ) : null}
           <View
             style={{
               flexDirection: 'row',
@@ -160,15 +166,13 @@ export default function MerchantSettingsScreen({ navigation }: any) {
           ) : null}
         </Card>
 
-        <Button title={isSample ? 'Save as my merchant profile' : 'Save settings'} onPress={save} />
+        <Button title="Save settings" onPress={save} />
         <Button
           title="Edit full profile"
           variant="secondary"
           onPress={() => navigation.navigate('MerchantRegistration')}
         />
-        {merchant ? (
-          <Button title="Remove merchant profile" variant="danger" onPress={removeMerchant} />
-        ) : null}
+        <Button title="Remove merchant profile" variant="danger" onPress={removeMerchant} />
       </ScrollView>
     </View>
   );

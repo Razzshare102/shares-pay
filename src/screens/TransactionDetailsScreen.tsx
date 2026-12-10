@@ -1,6 +1,6 @@
 import React from 'react';
 import { Linking, ScrollView, Share, Text, View } from 'react-native';
-import { Button, Card, DemoBadge, InfoRow, ScreenHeader } from '../components/ui';
+import { Button, Card, EmptyState, InfoRow, ScreenHeader } from '../components/ui';
 import { explorerTxUrl } from '../services/solana';
 import { useApp } from '../store/AppStore';
 import { SPACING } from '../theme';
@@ -16,9 +16,10 @@ export default function TransactionDetailsScreen({ navigation, route }: any) {
       <View style={{ flex: 1, backgroundColor: palette.background }}>
         <ScreenHeader title="Transaction" onBack={() => navigation.goBack()} />
         <View style={{ padding: SPACING.md }}>
-          <Card>
-            <Text style={{ color: palette.textMuted }}>Transaction not found.</Text>
-          </Card>
+          <EmptyState
+            title="Transaction not found"
+            message="This record is not in your activity on this device."
+          />
         </View>
       </View>
     );
@@ -29,14 +30,12 @@ export default function TransactionDetailsScreen({ navigation, route }: any) {
       <ScreenHeader title="Transaction details" onBack={() => navigation.goBack()} />
       <ScrollView contentContainerStyle={{ padding: SPACING.md, gap: SPACING.md }}>
         <Card style={{ alignItems: 'center', gap: 6, paddingVertical: 24 }}>
-          {tx.demo ? <DemoBadge /> : null}
           <Text style={{ color: palette.text, fontSize: 30, fontWeight: '900' }}>
             {tx.type === 'receive' ? '+' : '-'}
             {formatTokenAmount(tx.tokenAmount, tx.tokenSymbol)}
           </Text>
           <Text style={{ color: statusColor(tx.status, palette), fontWeight: '800' }}>
             {tx.status}
-            {tx.demo ? ' · simulated' : ''}
           </Text>
         </Card>
 
@@ -52,6 +51,7 @@ export default function TransactionDetailsScreen({ navigation, route }: any) {
           ) : null}
           <InfoRow label="Network fee" value={formatUsd(tx.networkFeeUsd)} />
           <InfoRow label="Platform fee" value={formatUsd(tx.platformFeeUsd)} />
+          <InfoRow label="Network" value="Solana mainnet" />
           <InfoRow label="Time" value={formatDateTime(tx.createdAt)} />
           {tx.description ? <InfoRow label="Description" value={tx.description} /> : null}
           {tx.reference ? <InfoRow label="Reference" value={tx.reference} /> : null}
@@ -65,7 +65,7 @@ export default function TransactionDetailsScreen({ navigation, route }: any) {
           ) : null}
         </Card>
 
-        {tx.signature && !tx.demo ? (
+        {tx.signature ? (
           <Button
             title="View on Solana Explorer"
             variant="secondary"
@@ -78,7 +78,7 @@ export default function TransactionDetailsScreen({ navigation, route }: any) {
           onPress={() =>
             void Share.share({
               message:
-                `SHARES PAY receipt${tx.demo ? ' (DEMO)' : ''}\n` +
+                'SHARES PAY receipt\n' +
                 `${tx.counterparty}: ${formatTokenAmount(tx.tokenAmount, tx.tokenSymbol)}` +
                 (tx.usdcSettled !== null ? ` → ${formatUsd(tx.usdcSettled)} USDC` : '') +
                 `\nStatus: ${tx.status}` +

@@ -45,23 +45,6 @@ export function Logo({ size = 40 }: { size?: number }) {
   );
 }
 
-export function DemoBadge({ small = false }: { small?: boolean }) {
-  const { palette } = useApp();
-  return (
-    <View
-      style={{
-        backgroundColor: palette.demoBadge,
-        borderRadius: RADIUS.chip,
-        paddingHorizontal: small ? 6 : 8,
-        paddingVertical: small ? 1 : 2,
-        alignSelf: 'flex-start',
-      }}
-    >
-      <Text style={{ color: '#fff', fontWeight: '800', fontSize: small ? 9 : 11 }}>DEMO</Text>
-    </View>
-  );
-}
-
 export function Card({
   children,
   style,
@@ -358,6 +341,93 @@ export function InfoRow({ label, value, bold }: { label: string; value: string; 
       >
         {value}
       </Text>
+    </View>
+  );
+}
+
+export function EmptyState({ title, message }: { title: string; message: string }) {
+  const { palette } = useApp();
+  return (
+    <Card style={{ alignItems: 'center', paddingVertical: 28 }}>
+      <Text style={{ color: palette.text, fontWeight: '800', fontSize: 16, textAlign: 'center' }}>
+        {title}
+      </Text>
+      <Text
+        style={{ color: palette.textMuted, fontSize: 14, textAlign: 'center', marginTop: 6 }}
+      >
+        {message}
+      </Text>
+    </Card>
+  );
+}
+
+export function ErrorBanner({
+  message,
+  onRetry,
+}: {
+  message: string;
+  onRetry?: () => void;
+}) {
+  const { palette } = useApp();
+  return (
+    <Card style={{ borderColor: palette.danger, marginBottom: 12 }}>
+      <Text style={{ color: palette.danger, fontWeight: '700', fontSize: 14 }}>{message}</Text>
+      {onRetry ? (
+        <Pressable onPress={onRetry} style={{ marginTop: 8 }}>
+          <Text style={{ color: palette.primary, fontWeight: '800' }}>Retry</Text>
+        </Pressable>
+      ) : null}
+    </Card>
+  );
+}
+
+/**
+ * Live-price status line: last CoinGecko update time, loading, rate-limit
+ * note, or error with retry. Prices are never substituted.
+ */
+export function PriceStatus() {
+  const { palette, pricesState, pricesError, pricesRateLimited, pricesUpdatedAt, refreshPrices } =
+    useApp();
+  if (pricesState === 'loading' && pricesUpdatedAt === null) {
+    return (
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 12 }}>
+        <ActivityIndicator color={palette.primary} />
+        <Text style={{ color: palette.textMuted, fontSize: 13 }}>
+          Loading live prices from CoinGecko…
+        </Text>
+      </View>
+    );
+  }
+  if (pricesState === 'error') {
+    return (
+      <ErrorBanner
+        message={
+          pricesRateLimited
+            ? `CoinGecko rate limited — retrying automatically. ${pricesError ?? ''}`
+            : (pricesError ?? 'Live prices unavailable.')
+        }
+        onRetry={() => void refreshPrices(true)}
+      />
+    );
+  }
+  return (
+    <View
+      style={{
+        flexDirection: 'row',
+        justifyContent: 'space-between',
+        alignItems: 'center',
+        marginBottom: 12,
+      }}
+    >
+      <Text style={{ color: palette.textMuted, fontSize: 12 }}>
+        Live prices · CoinGecko
+        {pricesUpdatedAt
+          ? ` · updated ${new Date(pricesUpdatedAt).toLocaleTimeString()}`
+          : ''}
+      </Text>
+      <Pressable onPress={() => void refreshPrices(true)}>
+        <Text style={{ color: palette.primary, fontWeight: '800', fontSize: 13 }}>Refresh</Text>
+      </Pressable>
     </View>
   );
 }

@@ -1,38 +1,38 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import * as SecureStore from 'expo-secure-store';
-import { Platform } from 'react-native';
 import type {
   AdminConfig,
-  AppMode,
   AuditEntry,
   MerchantProfile,
   PaymentRequest,
   ThemeName,
   TxRecord,
-  UserProfile,
 } from '../types';
 
+/**
+ * Local persistence for real app data only (settings, real transaction
+ * history, payment requests, merchant profile, admin config, audit log).
+ * Keys are versioned v2: records written by the pre-10-Dec-2026 build
+ * (which could contain simulated entries) are intentionally not read.
+ * No private keys, seed phrases, or credentials are ever stored.
+ */
 const KEYS = {
-  settings: 'sharespay.settings.v1',
-  history: 'sharespay.history.v1',
-  requests: 'sharespay.requests.v1',
-  paidRefs: 'sharespay.paidRefs.v1',
-  demoBalances: 'sharespay.demoBalances.v1',
-  onboarded: 'sharespay.onboarded.v1',
-  merchant: 'sharespay.merchant.v1',
-  adminConfig: 'sharespay.adminConfig.v1',
-  auditLog: 'sharespay.auditLog.v1',
+  settings: 'sharespay.settings.v2',
+  history: 'sharespay.history.v2',
+  requests: 'sharespay.requests.v2',
+  paidRefs: 'sharespay.paidRefs.v2',
+  onboarded: 'sharespay.onboarded.v2',
+  merchant: 'sharespay.merchant.v2',
+  adminConfig: 'sharespay.adminConfig.v2',
+  auditLog: 'sharespay.auditLog.v2',
 };
 
 export interface Settings {
-  mode: AppMode;
   theme: ThemeName | 'system';
   defaultCurrency: string;
   notificationsEnabled: boolean;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
-  mode: 'demo',
   theme: 'system',
   defaultCurrency: 'BDT',
   notificationsEnabled: true,
@@ -68,9 +68,6 @@ export const storage = {
   loadPaidRefs: () => readJson<string[]>(KEYS.paidRefs, []),
   savePaidRefs: (r: string[]) => writeJson(KEYS.paidRefs, r.slice(-500)),
 
-  loadDemoBalances: () => readJson<Record<string, number> | null>(KEYS.demoBalances, null),
-  saveDemoBalances: (b: Record<string, number>) => writeJson(KEYS.demoBalances, b),
-
   loadOnboarded: () => readJson<boolean>(KEYS.onboarded, false),
   saveOnboarded: (v: boolean) => writeJson(KEYS.onboarded, v),
 
@@ -88,37 +85,3 @@ export const DEFAULT_ADMIN_CONFIG: AdminConfig = {
   platformFeePct: 0.5,
   disabledTokens: [],
 };
-
-/**
- * Session profile lives in SecureStore on native. SecureStore has no web
- * implementation, so web falls back to AsyncStorage (demo auth only —
- * no credentials or keys are ever stored).
- */
-const SESSION_KEY = 'sharespay.session.v1';
-
-export async function saveSession(profile: UserProfile | null): Promise<void> {
-  try {
-    if (Platform.OS === 'web') {
-      if (profile) await AsyncStorage.setItem(SESSION_KEY, JSON.stringify(profile));
-      else await AsyncStorage.removeItem(SESSION_KEY);
-    } else if (profile) {
-      await SecureStore.setItemAsync(SESSION_KEY, JSON.stringify(profile));
-    } else {
-      await SecureStore.deleteItemAsync(SESSION_KEY);
-    }
-  } catch {
-    // Non-fatal.
-  }
-}
-
-export async function loadSession(): Promise<UserProfile | null> {
-  try {
-    const raw =
-      Platform.OS === 'web'
-        ? await AsyncStorage.getItem(SESSION_KEY)
-        : await SecureStore.getItemAsync(SESSION_KEY);
-    return raw ? (JSON.parse(raw) as UserProfile) : null;
-  } catch {
-    return null;
-  }
-}
