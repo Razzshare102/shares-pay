@@ -1,0 +1,64 @@
+name: Build Android APK + AAB
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths-ignore:
+      - 'docs/**'
+      - '**.md'
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+
+      - name: Install dependencies
+        run: npm install --legacy-peer-deps
+
+      - name: Restore binary assets
+        run: node scripts/restore-assets.js
+
+      - name: Expo prebuild (Android)
+        run: npx expo prebuild --platform android --no-install
+
+      - name: Build release APK + AAB
+        working-directory: android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleRelease bundleRelease -x lint
+
+      - name: Collect outputs
+        run: |
+          mkdir -p out
+          cp android/app/build/outputs/apk/release/app-release.apk out/SHARES-PAY.apk
+          cp android/app/build/outputs/bundle/release/app-release.aab out/SHARES-PAY.aab
+          ls -la out
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: shares-pay-android
+          path: out/
+
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="v0.1.0-build.${{ github.run_number }}"
+          gh release create "$TAG" out/SHARES-PAY.apk out/SHARES-PAY.aab \
+            --title "SHARES PAY $TAG" \
+            --notes "Installable release APK (debug-signed) + AAB. Demo mode works out of the box; Live mode connects Phantom/Solflare via Mobile Wallet Adapter."
