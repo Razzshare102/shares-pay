@@ -23,5 +23,8 @@
     "start": "node dist/src/index.js",
     "typecheck": "tsc --noEmit"
   },
-  "version": "1.0.0"
+  "version": "1.0.0",
+  "overrides": {
+    "uuid": "^9.0.1"
+  }
 }
