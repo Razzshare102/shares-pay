@@ -1,6 +1,6 @@
 import { createHmac, timingSafeEqual } from 'crypto';
 import type { NextFunction, Request, Response } from 'express';
-import { PublicKey } from '@solana/web3.js';
+import bs58 from 'bs58';
 import { config } from './config';
 import { isAdminWallet } from './store';
 
@@ -99,8 +99,10 @@ export const FIAT_CURRENCIES = [
 export function isValidSolanaAddress(address: unknown): address is string {
   if (typeof address !== 'string') return false;
   try {
-    // PublicKey constructor validates base58 + 32-byte length.
-    return new PublicKey(address).toBase58() === address;
+    // Valid Solana address: base58 decoding to exactly 32 bytes, and
+    // canonically encoded (re-encoding reproduces the input).
+    const bytes = bs58.decode(address);
+    return bytes.length === 32 && bs58.encode(bytes) === address;
   } catch {
     return false;
   }

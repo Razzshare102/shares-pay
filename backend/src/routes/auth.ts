@@ -1,6 +1,5 @@
 import { randomBytes, randomUUID } from 'crypto';
 import { Router, type Response } from 'express';
-import { PublicKey } from '@solana/web3.js';
 import bs58 from 'bs58';
 import nacl from 'tweetnacl';
 import {
@@ -71,7 +70,7 @@ authRouter.post('/verify', (req, res: Response) => {
   }
 
   const messageBytes = new TextEncoder().encode(challenge.message);
-  const publicKeyBytes = new PublicKey(wallet).toBytes();
+  const publicKeyBytes = bs58.decode(wallet);
   const valid = nacl.sign.detached.verify(messageBytes, signature, publicKeyBytes);
   if (!valid) {
     audit('auth.failed', wallet, 'Invalid wallet signature');

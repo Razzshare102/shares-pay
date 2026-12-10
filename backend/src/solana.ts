@@ -1,29 +1,142 @@
-import { Connection, PublicKey } from '@solana/web3.js';
+import { createHash } from 'crypto';
+import bs58 from 'bs58';
 import { config } from './config';
 
-const TOKEN_PROGRAM_ID = new PublicKey('TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA');
-const ASSOCIATED_TOKEN_PROGRAM_ID = new PublicKey(
-  'ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL',
-);
+/**
+ * Solana access with no SDK dependency: raw JSON-RPC over fetch plus
+ * local PDA derivation. The Solana JS SDK pulls rpc-websockets ->
+ * uuid@14 (ESM-only), which crashes Vercel's Node runtime
+ * with ERR_REQUIRE_ESM;
+ * everything this backend needs is a single getTransaction call and
+ * associated-token-account derivation, both implemented here directly.
+ */
 
-let connection: Connection | null = null;
+const TOKEN_PROGRAM_ID = 'TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA';
+const ASSOCIATED_TOKEN_PROGRAM_ID = 'ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL';
 
-export function getConnection(): Connection {
-  if (!connection) connection = new Connection(config.solanaRpcUrl, 'confirmed');
-  return connection;
+// ---------------------------------------------------------------------------
+// ed25519 on-curve check (BigInt modular arithmetic)
+//
+// A program-derived address must NOT be a valid ed25519 point. A compressed
+// point is 32 bytes: little-endian y with the x sign in the top bit. It is
+// on-curve iff x^2 = (y^2 - 1) / (d*y^2 + 1) has a solution mod p, where
+// p = 2^255 - 19 and d = -121665/121666 mod p. Solvability is decided by
+// the Legendre symbol.
+// ---------------------------------------------------------------------------
+
+const P = (1n << 255n) - 19n;
+
+function mod(a: bigint): bigint {
+  const r = a % P;
+  return r >= 0n ? r : r + P;
+}
+
+function modPow(base: bigint, exp: bigint): bigint {
+  let result = 1n;
+  let b = mod(base);
+  let e = exp;
+  while (e > 0n) {
+    if (e & 1n) result = (result * b) % P;
+    b = (b * b) % P;
+    e >>= 1n;
+  }
+  return result;
+}
+
+const ED25519_D = mod(-121665n * modPow(121666n, P - 2n));
+
+function isOnCurve(bytes: Uint8Array): boolean {
+  let y = 0n;
+  for (let i = 31; i >= 0; i--) y = (y << 8n) | BigInt(bytes[i]);
+  y &= (1n << 255n) - 1n; // strip x sign bit
+  if (y >= P) return false;
+  const y2 = mod(y * y);
+  const u = mod(y2 - 1n);
+  const v = mod(ED25519_D * y2 + 1n);
+  if (v === 0n) return false;
+  const x2 = mod(u * modPow(v, P - 2n));
+  if (x2 === 0n) return true;
+  return modPow(x2, (P - 1n) / 2n) === 1n;
+}
+
+/** findProgramAddressSync equivalent: first bump (255 -> 0) off-curve. */
+function findProgramAddress(seeds: Uint8Array[], programId: Uint8Array): Uint8Array {
+  for (let bump = 255; bump >= 0; bump--) {
+    const hash = createHash('sha256');
+    for (const seed of seeds) hash.update(seed);
+    hash.update(Buffer.from([bump]));
+    hash.update(programId);
+    hash.update(Buffer.from('ProgramDerivedAddress', 'utf8'));
+    const digest = hash.digest();
+    if (!isOnCurve(digest)) return digest;
+  }
+  throw new Error('Unable to find a viable program address bump');
 }
 
 /** Associated token account address for (owner, mint), derived locally. */
 export function associatedTokenAddress(owner: string, mint: string): string {
-  const [ata] = PublicKey.findProgramAddressSync(
-    [
-      new PublicKey(owner).toBuffer(),
-      TOKEN_PROGRAM_ID.toBuffer(),
-      new PublicKey(mint).toBuffer(),
-    ],
-    ASSOCIATED_TOKEN_PROGRAM_ID,
+  const ata = findProgramAddress(
+    [bs58.decode(owner), bs58.decode(TOKEN_PROGRAM_ID), bs58.decode(mint)],
+    bs58.decode(ASSOCIATED_TOKEN_PROGRAM_ID),
   );
-  return ata.toBase58();
+  return bs58.encode(ata);
+}
+
+// ---------------------------------------------------------------------------
+// Settlement verification via raw JSON-RPC
+// ---------------------------------------------------------------------------
+
+interface RpcTokenBalance {
+  accountIndex: number;
+  mint: string;
+  uiTokenAmount: { amount: string; decimals: number; uiAmount: number | null };
+}
+
+interface RpcTransaction {
+  meta: {
+    err: unknown;
+    fee: number;
+    preTokenBalances?: RpcTokenBalance[];
+    postTokenBalances?: RpcTokenBalance[];
+    loadedAddresses?: { writable: string[]; readonly: string[] };
+  } | null;
+  transaction: {
+    message: {
+      // jsonParsed encoding: account keys are objects, not bare strings.
+      accountKeys: Array<{ pubkey: string } | string>;
+    };
+  };
+}
+
+async function rpcGetTransaction(signature: string): Promise<RpcTransaction | null> {
+  const res = await fetch(config.solanaRpcUrl, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({
+      jsonrpc: '2.0',
+      id: 1,
+      method: 'getTransaction',
+      params: [
+        signature,
+        {
+          encoding: 'jsonParsed',
+          commitment: 'confirmed',
+          maxSupportedTransactionVersion: 0,
+        },
+      ],
+    }),
+  });
+  if (!res.ok) throw new Error(`Solana RPC HTTP ${res.status}`);
+  const json = (await res.json()) as {
+    result?: RpcTransaction | null;
+    error?: { code?: number; message?: string };
+  };
+  if (json.error) {
+    throw new Error(
+      `Solana RPC error ${json.error.code ?? ''}: ${json.error.message ?? 'unknown'}`,
+    );
+  }
+  return json.result ?? null;
 }
 
 export interface SettlementVerification {
@@ -32,6 +145,12 @@ export interface SettlementVerification {
   feeLamports: number | null;
   payerWallet: string | null;
   error: string | null;
+}
+
+function uiAmount(balance: RpcTokenBalance | undefined): number {
+  if (!balance) return 0;
+  const { amount, decimals, uiAmount: ui } = balance.uiTokenAmount;
+  return ui ?? Number(amount) / 10 ** decimals;
 }
 
 /**
@@ -46,11 +165,7 @@ export async function verifyUsdcSettlement(params: {
   merchantWallet: string;
   expectedUsdc: number;
 }): Promise<SettlementVerification> {
-  const conn = getConnection();
-  const tx = await conn.getTransaction(params.signature, {
-    commitment: 'confirmed',
-    maxSupportedTransactionVersion: 0,
-  });
+  const tx = await rpcGetTransaction(params.signature);
   if (!tx) {
     return {
       confirmed: false,
@@ -60,8 +175,10 @@ export async function verifyUsdcSettlement(params: {
       error: 'Transaction not found or not yet confirmed',
     };
   }
-  const payerWallet =
-    tx.transaction.message.staticAccountKeys[0]?.toBase58() ?? null;
+  const staticKeys = tx.transaction.message.accountKeys.map((k) =>
+    typeof k === 'string' ? k : k.pubkey,
+  );
+  const payerWallet = staticKeys[0] ?? null;
   if (tx.meta?.err) {
     return {
       confirmed: false,
@@ -73,13 +190,12 @@ export async function verifyUsdcSettlement(params: {
   }
 
   const merchantAta = associatedTokenAddress(params.merchantWallet, config.usdcMint);
-  const keys = tx.transaction.message.staticAccountKeys.map((k) => k.toBase58());
   // Versioned transactions may load extra accounts via lookup tables.
   const loaded = [
     ...(tx.meta?.loadedAddresses?.writable ?? []),
     ...(tx.meta?.loadedAddresses?.readonly ?? []),
-  ].map((k) => k.toBase58());
-  const ataIndex = [...keys, ...loaded].indexOf(merchantAta);
+  ];
+  const ataIndex = [...staticKeys, ...loaded].indexOf(merchantAta);
 
   let received: number | null = null;
   if (ataIndex >= 0) {
@@ -89,8 +205,7 @@ export async function verifyUsdcSettlement(params: {
     const post = tx.meta?.postTokenBalances?.find(
       (b) => b.accountIndex === ataIndex && b.mint === config.usdcMint,
     );
-    received =
-      (post?.uiTokenAmount.uiAmount ?? 0) - (pre?.uiTokenAmount.uiAmount ?? 0);
+    received = uiAmount(post) - uiAmount(pre);
   }
 
   const ok = received !== null && received >= params.expectedUsdc * 0.995;
