@@ -1,1 +1,76 @@
-{"expo":{"android":{"adaptiveIcon":{"backgroundColor":"#101B35","foregroundImage":"./assets/adaptive-icon.png"},"intentFilters":[{"action":"VIEW","category":["BROWSABLE","DEFAULT"],"data":[{"scheme":"sharespay"}]}],"package":"xyz.sharespay.app","permissions":["android.permission.CAMERA","android.permission.NFC","android.permission.POST_NOTIFICATIONS","android.permission.VIBRATE"]},"extra":{"eas":{}},"icon":"./assets/icon.png","ios":{"bundleIdentifier":"xyz.sharespay.app","supportsTablet":true},"name":"SHARES PAY","orientation":"portrait","plugins":[["expo-camera",{"cameraPermission":"SHARES PAY uses the camera to scan payment QR codes."}],"expo-secure-store",["react-native-nfc-manager",{"nfcPermission":"SHARES PAY uses NFC for tap-to-pay payment requests."}],["expo-notifications",{"color":"#3867F5","icon":"./assets/icon.png"}]],"scheme":"sharespay","slug":"shares-pay","splash":{"backgroundColor":"#101B35","image":"./assets/splash.png","resizeMode":"contain"},"userInterfaceStyle":"automatic","version":"1.0.0","web":{"bundler":"metro","favicon":"./assets/favicon.png"}}}
+{
+  "expo": {
+    "android": {
+      "adaptiveIcon": {
+        "backgroundColor": "#0A0C0A",
+        "foregroundImage": "./assets/adaptive-icon.png"
+      },
+      "intentFilters": [
+        {
+          "action": "VIEW",
+          "category": [
+            "BROWSABLE",
+            "DEFAULT"
+          ],
+          "data": [
+            {
+              "scheme": "sharespay"
+            }
+          ]
+        }
+      ],
+      "package": "xyz.sharespay.app",
+      "permissions": [
+        "android.permission.CAMERA",
+        "android.permission.NFC",
+        "android.permission.POST_NOTIFICATIONS",
+        "android.permission.VIBRATE"
+      ]
+    },
+    "extra": {
+      "eas": {}
+    },
+    "icon": "./assets/icon.png",
+    "ios": {
+      "bundleIdentifier": "xyz.sharespay.app",
+      "supportsTablet": true
+    },
+    "name": "SHARES PAY",
+    "orientation": "portrait",
+    "plugins": [
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "SHARES PAY uses the camera to scan payment QR codes."
+        }
+      ],
+      "expo-secure-store",
+      [
+        "react-native-nfc-manager",
+        {
+          "nfcPermission": "SHARES PAY uses NFC for tap-to-pay payment requests."
+        }
+      ],
+      [
+        "expo-notifications",
+        {
+          "color": "#B9F73C",
+          "icon": "./assets/icon.png"
+        }
+      ]
+    ],
+    "scheme": "sharespay",
+    "slug": "shares-pay",
+    "splash": {
+      "backgroundColor": "#0A0C0A",
+      "image": "./assets/splash.png",
+      "resizeMode": "contain"
+    },
+    "userInterfaceStyle": "automatic",
+    "version": "1.0.0",
+    "web": {
+      "bundler": "metro",
+      "favicon": "./assets/favicon.png"
+    }
+  }
+}

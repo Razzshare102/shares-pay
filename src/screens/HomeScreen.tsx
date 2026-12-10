@@ -1,5 +1,6 @@
 import React from 'react';
 import {
+  Image,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -202,18 +203,11 @@ export default function HomeScreen({ navigation }: any) {
     >
       {/* Header: avatar + wallet label, search / settings */}
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-        <View
-          style={{
-            width: 40,
-            height: 40,
-            borderRadius: 20,
-            backgroundColor: palette.accent,
-            alignItems: 'center',
-            justifyContent: 'center',
-          }}
-        >
-          <Text style={{ color: palette.onPrimary, fontWeight: '900', fontSize: 18 }}>S</Text>
-        </View>
+        <Image
+          source={require('../../assets/logo.png')}
+          style={{ width: 40, height: 40, borderRadius: 12 }}
+          resizeMode="contain"
+        />
         <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 6 }}>
           <Text style={{ color: palette.text, fontWeight: '800', fontSize: 18 }}>
             {wallet.connected

@@ -2,6 +2,7 @@ import React, { useRef, useState } from 'react';
 import {
   Dimensions,
   FlatList,
+  Image,
   Pressable,
   StyleSheet,
   Text,
@@ -64,6 +65,11 @@ export default function OnboardingScreen({ navigation }: any) {
         </Pressable>
       </View>
       <View style={{ paddingHorizontal: SPACING.lg }}>
+        <Image
+          source={require('../../assets/logo.png')}
+          style={{ width: 64, height: 64, marginBottom: 14 }}
+          resizeMode="contain"
+        />
         <Text style={{ color: palette.text, fontSize: 28, fontWeight: '900' }}>
           Welcome to SHARES PAY
         </Text>

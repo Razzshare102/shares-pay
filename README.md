@@ -1,3 +1,5 @@
+<p align="center"><img src="assets/logo-wordmark.png" alt="SHARES PAY" width="420"></p>
+
 # SHARES PAY — Tap. Pay. Done.
 
 **Any Token. Anywhere.**
