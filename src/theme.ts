@@ -13,6 +13,8 @@ export const BRAND = {
 export const LIME = '#B9F73C';
 
 export interface Palette {
+  /** Page background behind the centered desktop shell (web only). */
+  page: string;
   background: string;
   surface: string;
   surfaceAlt: string;
@@ -31,6 +33,7 @@ export interface Palette {
 }
 
 export const LIGHT: Palette = {
+  page: '#E9ECF5',
   background: BRAND.background,
   surface: '#FFFFFF',
   surfaceAlt: '#EEF1FA',
@@ -53,6 +56,7 @@ export const LIGHT: Palette = {
  * Brand blue/purple remain on splash/onboarding/logo only.
  */
 export const DARK: Palette = {
+  page: '#070807',
   background: '#0A0C0A',
   surface: '#161916',
   surfaceAlt: '#1E211C',

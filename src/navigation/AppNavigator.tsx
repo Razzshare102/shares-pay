@@ -1,7 +1,13 @@
 import React from 'react';
-import { Text } from 'react-native';
-import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
+import { Text, View } from 'react-native';
+import {
+  BottomTabBar,
+  createBottomTabNavigator,
+  type BottomTabBarProps,
+} from '@react-navigation/bottom-tabs';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
+import DesktopSidebar from '../components/DesktopSidebar';
+import { useIsDesktop } from '../hooks/useIsDesktop';
 import HomeScreen from '../screens/HomeScreen';
 import NFCPaymentScreen from '../screens/NFCPaymentScreen';
 import OnboardingScreen from '../screens/OnboardingScreen';
@@ -44,10 +50,38 @@ const TAB_ICONS: Record<string, string> = {
   Profile: '◐',
 };
 
+/**
+ * Runs inside the tab navigator (as part of its tabBar) and publishes the
+ * tab navigator's state/navigation to MainTabs, so the desktop sidebar can
+ * render *outside* the navigator in a left column. A custom tabBar alone
+ * cannot do this — React Navigation renders it below the screens.
+ */
+type TabInfo = Pick<BottomTabBarProps, 'state' | 'navigation'>;
+
+function TabStateSync(props: TabInfo & { onChange: (s: TabInfo) => void }) {
+  const { state, navigation, onChange } = props;
+  React.useEffect(() => {
+    onChange({ state, navigation });
+  }, [state, navigation, onChange]);
+  return null;
+}
+
 function MainTabs() {
   const { palette } = useApp();
-  return (
+  const { isDesktop } = useIsDesktop();
+  const [tabInfo, setTabInfo] = React.useState<TabInfo | null>(null);
+  const onTabInfo = React.useCallback((info: TabInfo) => setTabInfo(info), []);
+  const tabs = (
     <Tab.Navigator
+      // Desktop web: tabBar hidden; the sidebar (outside the navigator)
+      // is the navigation. Mobile keeps the standard bottom bar.
+      tabBar={(props) =>
+        isDesktop ? (
+          <TabStateSync {...props} onChange={onTabInfo} />
+        ) : (
+          <BottomTabBar {...props} />
+        )
+      }
       screenOptions={({ route }) => ({
         headerShown: false,
         tabBarActiveTintColor: palette.accent,
@@ -74,11 +108,38 @@ function MainTabs() {
       <Tab.Screen name="Profile" component={ProfileScreen} />
     </Tab.Navigator>
   );
+  // Desktop web: sidebar in a left column beside the tab screens; mobile
+  // returns the tab navigator alone (unchanged).
+  if (!isDesktop) return tabs;
+  return (
+    <View style={{ flex: 1, flexDirection: 'row' }}>
+      {tabInfo ? <DesktopSidebar {...tabInfo} /> : <View style={{ width: 248 }} />}
+      <View style={{ flex: 1 }}>{tabs}</View>
+    </View>
+  );
 }
 
 export default function AppNavigator() {
   const { palette } = useApp();
+  const { isDesktop } = useIsDesktop();
+  // Desktop web: app shell centered at max 1280px on a slightly darker
+  // page background; mobile/native keep full-width layout unchanged.
   return (
+    <View
+      style={{
+        flex: 1,
+        backgroundColor: isDesktop ? palette.page : palette.background,
+        alignItems: 'center',
+      }}
+    >
+      <View
+        style={{
+          flex: 1,
+          width: '100%',
+          maxWidth: isDesktop ? 1280 : undefined,
+          backgroundColor: palette.background,
+        }}
+      >
     <Stack.Navigator
       initialRouteName="Splash"
       screenOptions={{
@@ -112,5 +173,7 @@ export default function AppNavigator() {
       <Stack.Screen name="MerchantSettings" component={MerchantSettingsScreen} />
       <Stack.Screen name="AdminDashboard" component={AdminDashboardScreen} />
     </Stack.Navigator>
+      </View>
+    </View>
   );
 }

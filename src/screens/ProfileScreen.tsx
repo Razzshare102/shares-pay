@@ -83,6 +83,7 @@ export default function ProfileScreen({ navigation }: any) {
           <InfoRow label="Network" value="Solana mainnet" />
           <InfoRow label="Default currency" value={settings.defaultCurrency} />
           <InfoRow label="Theme" value={settings.theme} />
+          <InfoRow label="Desktop mode" value={settings.desktopMode} />
           <InfoRow label="Notifications" value={settings.notificationsEnabled ? 'On' : 'Off'} />
         </Card>
 

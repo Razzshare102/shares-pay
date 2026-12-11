@@ -61,6 +61,7 @@ export default function SecuritySettingsScreen({ navigation }: any) {
     setTheme,
     setCurrency,
     setNotifications,
+    setDesktopMode,
     wallet,
     disconnectWallet,
   } = useApp();
@@ -103,6 +104,25 @@ export default function SecuritySettingsScreen({ navigation }: any) {
             value={settings.theme}
             onChange={setTheme}
           />
+        </Card>
+
+        <Card style={{ gap: 10 }}>
+          <Text style={{ color: palette.text, fontWeight: '800', fontSize: 16 }}>
+            Desktop mode (website)
+          </Text>
+          <Segmented<Settings['desktopMode']>
+            options={[
+              { label: 'Auto', value: 'auto' },
+              { label: 'On', value: 'on' },
+              { label: 'Off', value: 'off' },
+            ]}
+            value={settings.desktopMode}
+            onChange={setDesktopMode}
+          />
+          <Text style={{ color: palette.textMuted, fontSize: 13 }}>
+            Auto shows the desktop layout on wide screens (≥1024px). On forces
+            it from 768px; Off always uses the mobile layout. Web only.
+          </Text>
         </Card>
 
         <Card style={{ gap: 10 }}>

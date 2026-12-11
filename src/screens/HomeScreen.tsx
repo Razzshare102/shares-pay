@@ -23,6 +23,7 @@ import {
   TokenRow,
 } from '../components/ui';
 import { SUPPORTED_TOKENS } from '../data/tokens';
+import { useIsDesktop } from '../hooks/useIsDesktop';
 import { fetchTokenChart, type ChartPoint } from '../services/coingecko';
 import { useApp } from '../store/AppStore';
 import { SPACING } from '../theme';
@@ -50,11 +51,18 @@ function smoothPath(pts: { x: number; y: number }[]): string {
  * Real 24h price chart (CoinGecko via backend proxy). Renders nothing
  * when data is unavailable — never an invented curve.
  */
-function PriceChart({ symbol, refreshKey }: { symbol: string; refreshKey: number }) {
+function PriceChart({
+  symbol,
+  refreshKey,
+  height = 120,
+}: {
+  symbol: string;
+  refreshKey: number;
+  height?: number;
+}) {
   const { palette } = useApp();
   const [points, setPoints] = React.useState<ChartPoint[] | null>(null);
   const [width, setWidth] = React.useState(0);
-  const height = 120;
 
   React.useEffect(() => {
     let cancelled = false;
@@ -149,6 +157,7 @@ export default function HomeScreen({ navigation }: any) {
     refreshPrices,
     refreshBalances,
   } = useApp();
+  const { isDesktop } = useIsDesktop();
   const [refreshing, setRefreshing] = React.useState(false);
   const [chartSymbol, setChartSymbol] = React.useState('SOL');
   const [chartRefreshKey, setChartRefreshKey] = React.useState(0);
@@ -184,24 +193,10 @@ export default function HomeScreen({ navigation }: any) {
   const balanceText = formatUsd(wallet.connected ? totalUsd : 0);
   const [balanceWhole, balanceCents] = balanceText.split('.');
 
-  return (
-    <ScrollView
-      style={{ flex: 1, backgroundColor: palette.background }}
-      contentContainerStyle={{
-        paddingHorizontal: SPACING.md,
-        paddingTop: SPACING.md,
-        gap: SPACING.md,
-        paddingBottom: SPACING.xl,
-      }}
-      refreshControl={
-        <RefreshControl
-          refreshing={refreshing}
-          onRefresh={() => void onRefresh()}
-          tintColor={palette.accent}
-        />
-      }
-    >
-      {/* Header: avatar + wallet label, search / settings */}
+  // Section blocks shared by the mobile (single column) and desktop
+  // (two-column) layouts below — same content, different arrangement.
+  const headerBlock = (
+    <>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
         <Image
           source={require('../../assets/logo.png')}
@@ -210,9 +205,7 @@ export default function HomeScreen({ navigation }: any) {
         />
         <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 6 }}>
           <Text style={{ color: palette.text, fontWeight: '800', fontSize: 18 }}>
-            {wallet.connected
-              ? (wallet.label ?? 'Wallet')
-              : 'SHARES PAY'}
+            {wallet.connected ? (wallet.label ?? 'Wallet') : 'SHARES PAY'}
           </Text>
           {wallet.connected && wallet.address ? (
             <Pressable
@@ -235,134 +228,146 @@ export default function HomeScreen({ navigation }: any) {
           {shortAddress(wallet.address, 6)} · Solana mainnet
         </Text>
       ) : null}
+    </>
+  );
 
-      {/* Balance block */}
-      <View style={{ gap: 2 }}>
-        <Text style={{ color: palette.text, fontSize: 52, fontWeight: '900' }}>
-          {balanceWhole}
-          <Text style={{ color: palette.textMuted }}>.{balanceCents ?? '00'}</Text>
-        </Text>
-        {wallet.connected ? (
-          changeUsd !== null && changePct !== null ? (
-            <Text style={{ fontSize: 16 }}>
-              <Text style={{ color: palette.textMuted }}>24h: </Text>
-              <Text
-                style={{
-                  color: changeUsd >= 0 ? palette.success : palette.danger,
-                  fontWeight: '800',
-                }}
-              >
-                {changeUsd >= 0 ? '+' : '-'}
-                {formatUsd(Math.abs(changeUsd))} ({changePct >= 0 ? '+' : ''}
-                {changePct.toFixed(2)}%)
-              </Text>
+  const balanceBlock = (
+    <View style={{ gap: 2 }}>
+      <Text style={{ color: palette.text, fontSize: 52, fontWeight: '900' }}>
+        {balanceWhole}
+        <Text style={{ color: palette.textMuted }}>.{balanceCents ?? '00'}</Text>
+      </Text>
+      {wallet.connected ? (
+        changeUsd !== null && changePct !== null ? (
+          <Text style={{ fontSize: 16 }}>
+            <Text style={{ color: palette.textMuted }}>24h: </Text>
+            <Text
+              style={{
+                color: changeUsd >= 0 ? palette.success : palette.danger,
+                fontWeight: '800',
+              }}
+            >
+              {changeUsd >= 0 ? '+' : '-'}
+              {formatUsd(Math.abs(changeUsd))} ({changePct >= 0 ? '+' : ''}
+              {changePct.toFixed(2)}%)
             </Text>
-          ) : (
-            <Text style={{ color: palette.textMuted, fontSize: 14 }}>
-              24h change unavailable until prices load
-            </Text>
-          )
+          </Text>
         ) : (
-          <Pressable onPress={() => navigation.navigate('WalletConnection')}>
-            <Text style={{ fontSize: 16 }}>
-              <Text style={{ color: palette.accent, fontWeight: '800' }}>
-                Connect wallet ›
-              </Text>
-              <Text style={{ color: palette.textMuted }}>
-                {'  '}to see your real balance
-              </Text>
-            </Text>
-          </Pressable>
-        )}
-      </View>
-
-      {/* Real 24h chart for the selected token */}
-      <View>
-        <PriceChart symbol={chartSymbol} refreshKey={chartRefreshKey} />
-        {chartQuote ? (
-          <Text style={{ color: palette.textMuted, fontSize: 12, marginTop: 4 }}>
-            {chartSymbol} {formatUsd(chartQuote.priceUsd, chartQuote.priceUsd < 0.01 ? 6 : 2)}
-            {chartQuote.change24hPct !== null
-              ? ` · ${chartQuote.change24hPct >= 0 ? '+' : ''}${chartQuote.change24hPct.toFixed(2)}% 24h`
-              : ''}
-            {' · CoinGecko'}
-          </Text>
-        ) : null}
-      </View>
-
-      {/* Circular actions */}
-      <View style={{ flexDirection: 'row', paddingVertical: 4 }}>
-        <CircleAction icon="⚡" label="Pay" onPress={() => navigation.navigate('Pay')} />
-        <CircleAction icon="↗" label="Send" onPress={() => navigation.navigate('SendMoney')} />
-        <CircleAction
-          icon="↙"
-          label="Receive"
-          onPress={() => navigation.navigate('ReceiveMoney')}
-        />
-        <CircleAction
-          icon="▣"
-          label="Merchant"
-          onPress={() => navigation.navigate('MerchantDashboard')}
-        />
-      </View>
-
-      {!wallet.connected ? (
-        <Card style={{ gap: 8 }}>
-          <Text style={{ color: palette.text, fontWeight: '800', fontSize: 16 }}>
-            Connect your Solana wallet
-          </Text>
-          <Text style={{ color: palette.textMuted }}>
-            Phantom and Solflare supported. Your keys stay in your wallet —
-            SHARES PAY never asks for a seed phrase.
-          </Text>
-          <Button
-            title="Connect wallet"
-            onPress={() => navigation.navigate('WalletConnection')}
-          />
-        </Card>
-      ) : null}
-
-      {wallet.connected && balancesError ? (
-        <ErrorBanner message={balancesError} onRetry={() => void refreshBalances()} />
-      ) : null}
-
-      {/* Tokens */}
-      <View>
-        <View
-          style={{
-            flexDirection: 'row',
-            justifyContent: 'space-between',
-            alignItems: 'baseline',
-            borderBottomWidth: 2,
-            borderBottomColor: palette.accent,
-            paddingBottom: 8,
-          }}
-        >
-          <Text style={{ color: palette.text, fontWeight: '800', fontSize: 18 }}>Tokens</Text>
           <Text style={{ color: palette.textMuted, fontSize: 14 }}>
-            Holdings:{' '}
-            <Text style={{ color: palette.text, fontWeight: '800' }}>
-              {wallet.connected ? formatUsd(totalUsd) : '—'}
+            24h change unavailable until prices load
+          </Text>
+        )
+      ) : (
+        <Pressable onPress={() => navigation.navigate('WalletConnection')}>
+          <Text style={{ fontSize: 16 }}>
+            <Text style={{ color: palette.accent, fontWeight: '800' }}>
+              Connect wallet ›
+            </Text>
+            <Text style={{ color: palette.textMuted }}>
+              {'  '}to see your real balance
             </Text>
           </Text>
-        </View>
-        <View style={{ marginTop: 10 }}>
-          <PriceStatus />
-        </View>
-        {SUPPORTED_TOKENS.map((t) => (
-          <TokenRow
-            key={t.symbol}
-            token={t}
-            amount={wallet.connected ? (balances[t.symbol] ?? 0) : undefined}
-            priceUsd={prices[t.symbol]?.priceUsd}
-            change24hPct={prices[t.symbol]?.change24hPct}
-            selected={chartSymbol === t.symbol}
-            onPress={() => setChartSymbol(t.symbol)}
-          />
-        ))}
-      </View>
+        </Pressable>
+      )}
+    </View>
+  );
 
-      {/* Recent transactions */}
+  const chartBlock = (
+    <View>
+      <PriceChart
+        symbol={chartSymbol}
+        refreshKey={chartRefreshKey}
+        height={isDesktop ? 180 : 120}
+      />
+      {chartQuote ? (
+        <Text style={{ color: palette.textMuted, fontSize: 12, marginTop: 4 }}>
+          {chartSymbol} {formatUsd(chartQuote.priceUsd, chartQuote.priceUsd < 0.01 ? 6 : 2)}
+          {chartQuote.change24hPct !== null
+            ? ` · ${chartQuote.change24hPct >= 0 ? '+' : ''}${chartQuote.change24hPct.toFixed(2)}% 24h`
+            : ''}
+          {' · CoinGecko'}
+        </Text>
+      ) : null}
+    </View>
+  );
+
+  const actionsBlock = (
+    <View style={{ flexDirection: 'row', paddingVertical: 4 }}>
+      <CircleAction icon="⚡" label="Pay" onPress={() => navigation.navigate('Pay')} />
+      <CircleAction icon="↗" label="Send" onPress={() => navigation.navigate('SendMoney')} />
+      <CircleAction
+        icon="↙"
+        label="Receive"
+        onPress={() => navigation.navigate('ReceiveMoney')}
+      />
+      <CircleAction
+        icon="▣"
+        label="Merchant"
+        onPress={() => navigation.navigate('MerchantDashboard')}
+      />
+    </View>
+  );
+
+  const connectCard = !wallet.connected ? (
+    <Card style={{ gap: 8 }}>
+      <Text style={{ color: palette.text, fontWeight: '800', fontSize: 16 }}>
+        Connect your Solana wallet
+      </Text>
+      <Text style={{ color: palette.textMuted }}>
+        Phantom and Solflare supported. Your keys stay in your wallet —
+        SHARES PAY never asks for a seed phrase.
+      </Text>
+      <Button
+        title="Connect wallet"
+        onPress={() => navigation.navigate('WalletConnection')}
+      />
+    </Card>
+  ) : null;
+
+  const errorBlock =
+    wallet.connected && balancesError ? (
+      <ErrorBanner message={balancesError} onRetry={() => void refreshBalances()} />
+    ) : null;
+
+  const tokensBlock = (
+    <View>
+      <View
+        style={{
+          flexDirection: 'row',
+          justifyContent: 'space-between',
+          alignItems: 'baseline',
+          borderBottomWidth: 2,
+          borderBottomColor: palette.accent,
+          paddingBottom: 8,
+        }}
+      >
+        <Text style={{ color: palette.text, fontWeight: '800', fontSize: 18 }}>Tokens</Text>
+        <Text style={{ color: palette.textMuted, fontSize: 14 }}>
+          Holdings:{' '}
+          <Text style={{ color: palette.text, fontWeight: '800' }}>
+            {wallet.connected ? formatUsd(totalUsd) : '—'}
+          </Text>
+        </Text>
+      </View>
+      <View style={{ marginTop: 10 }}>
+        <PriceStatus />
+      </View>
+      {SUPPORTED_TOKENS.map((t) => (
+        <TokenRow
+          key={t.symbol}
+          token={t}
+          amount={wallet.connected ? (balances[t.symbol] ?? 0) : undefined}
+          priceUsd={prices[t.symbol]?.priceUsd}
+          change24hPct={prices[t.symbol]?.change24hPct}
+          selected={chartSymbol === t.symbol}
+          onPress={() => setChartSymbol(t.symbol)}
+        />
+      ))}
+    </View>
+  );
+
+  const recentBlock = (
+    <>
       <View
         style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}
       >
@@ -406,6 +411,69 @@ export default function HomeScreen({ navigation }: any) {
           ))}
         </Card>
       )}
+    </>
+  );
+
+  const refreshProps = {
+    refreshControl: (
+      <RefreshControl
+        refreshing={refreshing}
+        onRefresh={() => void onRefresh()}
+        tintColor={palette.accent}
+      />
+    ),
+  };
+
+  // Desktop web: two columns — balance/chart/actions left, tokens/recent right.
+  if (isDesktop) {
+    return (
+      <ScrollView
+        style={{ flex: 1, backgroundColor: palette.background }}
+        contentContainerStyle={{
+          padding: SPACING.lg,
+          gap: SPACING.lg,
+          paddingBottom: SPACING.xl,
+        }}
+        {...refreshProps}
+      >
+        {headerBlock}
+        <View style={{ flexDirection: 'row', gap: SPACING.lg, alignItems: 'flex-start' }}>
+          <View style={{ flex: 1.15, gap: SPACING.lg }}>
+            {balanceBlock}
+            {chartBlock}
+            {actionsBlock}
+            {connectCard}
+            {errorBlock}
+          </View>
+          <View style={{ flex: 1, gap: SPACING.lg }}>
+            {tokensBlock}
+            {recentBlock}
+          </View>
+        </View>
+      </ScrollView>
+    );
+  }
+
+  // Mobile: single column, unchanged layout.
+  return (
+    <ScrollView
+      style={{ flex: 1, backgroundColor: palette.background }}
+      contentContainerStyle={{
+        paddingHorizontal: SPACING.md,
+        paddingTop: SPACING.md,
+        gap: SPACING.md,
+        paddingBottom: SPACING.xl,
+      }}
+      {...refreshProps}
+    >
+      {headerBlock}
+      {balanceBlock}
+      {chartBlock}
+      {actionsBlock}
+      {connectCard}
+      {errorBlock}
+      {tokensBlock}
+      {recentBlock}
     </ScrollView>
   );
 }

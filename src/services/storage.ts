@@ -26,10 +26,14 @@ const KEYS = {
   auditLog: 'sharespay.auditLog.v2',
 };
 
+export type DesktopMode = 'auto' | 'on' | 'off';
+
 export interface Settings {
   theme: ThemeName | 'system';
   defaultCurrency: string;
   notificationsEnabled: boolean;
+  /** Web desktop layout: 'auto' (>=1024px), 'on' (>=768px), 'off' (never). */
+  desktopMode: DesktopMode;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -38,6 +42,7 @@ export const DEFAULT_SETTINGS: Settings = {
   theme: 'dark',
   defaultCurrency: 'BDT',
   notificationsEnabled: true,
+  desktopMode: 'auto',
 };
 
 async function readJson<T>(key: string, fallback: T): Promise<T> {

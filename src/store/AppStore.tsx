@@ -84,6 +84,7 @@ interface AppState {
   setTheme: (theme: Settings['theme']) => void;
   setCurrency: (currency: string) => void;
   setNotifications: (enabled: boolean) => void;
+  setDesktopMode: (mode: Settings['desktopMode']) => void;
   connectWallet: () => Promise<void>;
   disconnectWallet: () => void;
   refreshPrices: (force?: boolean) => Promise<void>;
@@ -425,6 +426,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     setTheme: (theme) => updateSettings({ theme }),
     setCurrency: (defaultCurrency) => updateSettings({ defaultCurrency }),
     setNotifications: (notificationsEnabled) => updateSettings({ notificationsEnabled }),
+    setDesktopMode: (desktopMode) => updateSettings({ desktopMode }),
     connectWallet: async () => {
       const connected = await connectMobileWallet();
       setWallet({

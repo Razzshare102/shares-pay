@@ -11,6 +11,7 @@ import {
 } from '../../components/ui';
 import { SUPPORTED_TOKENS, USDC_MINT } from '../../data/tokens';
 import { getSwapQuote } from '../../services/jupiter';
+import { useIsDesktop } from '../../hooks/useIsDesktop';
 import { useApp } from '../../store/AppStore';
 import { SPACING } from '../../theme';
 import { formatDateTime, formatUsd, shortAddress, timeAgo } from '../../utils/format';
@@ -49,6 +50,7 @@ export default function AdminDashboardScreen({ navigation }: any) {
   const [feeSaved, setFeeSaved] = useState(false);
   const [liquidity, setLiquidity] = useState<LiquidityRow[]>([]);
   const [probing, setProbing] = useState(false);
+  const { isDesktop } = useIsDesktop();
 
   const confirmed = history.filter((t) => t.status === 'Confirmed');
   const failedTxs = history.filter((t) => t.status === 'Failed');
@@ -115,6 +117,79 @@ export default function AdminDashboardScreen({ navigation }: any) {
     setFeeSaved(true);
   };
 
+  // Tokens + fee blocks shared by the mobile (single column) and desktop
+  // (side-by-side) layouts — same content, different arrangement.
+  const tokensBlock = (
+    <>
+      <SectionTitle title="Supported tokens" />
+      <Card style={{ gap: 6 }}>
+        {SUPPORTED_TOKENS.map((token) => {
+          const enabled = !adminConfig.disabledTokens.includes(token.symbol);
+          return (
+            <View
+              key={token.symbol}
+              style={{
+                flexDirection: 'row',
+                alignItems: 'center',
+                gap: 12,
+                paddingVertical: 8,
+                borderBottomWidth: 1,
+                borderBottomColor: palette.border,
+              }}
+            >
+              <TokenAvatar token={token} size={38} />
+              <View style={{ flex: 1 }}>
+                <Text style={{ color: palette.text, fontWeight: '700' }}>
+                  {token.symbol} · {token.name}
+                </Text>
+                <Text style={{ color: palette.textMuted, fontSize: 12 }}>
+                  {shortAddress(token.mint, 6)} · {token.decimals} decimals ·{' '}
+                  {enabled ? 'enabled' : 'disabled'}
+                </Text>
+              </View>
+              <Switch
+                value={enabled}
+                onValueChange={(v) => toggleToken(token.symbol, v)}
+                trackColor={{ true: palette.primary }}
+              />
+            </View>
+          );
+        })}
+        <Text style={{ color: palette.textMuted, fontSize: 12 }}>
+          Only tokens passing liquidity/security checks are listed. USDC is
+          the settlement currency.
+        </Text>
+      </Card>
+    </>
+  );
+
+  const feeBlock = (
+    <>
+      <SectionTitle title="Fee management" />
+      <Card style={{ gap: 12 }}>
+        <InfoRow label="Current platform fee" value={`${adminConfig.platformFeePct}%`} bold />
+        <AmountInput
+          label="New platform fee (%)"
+          keyboardType="decimal-pad"
+          value={feeInput}
+          onChangeText={(v) => {
+            setFeeInput(v);
+            setFeeSaved(false);
+          }}
+        />
+        {feeError ? (
+          <Text style={{ color: palette.danger, fontWeight: '700' }}>{feeError}</Text>
+        ) : null}
+        {feeSaved ? (
+          <Text style={{ color: palette.success, fontWeight: '700' }}>
+            Fee saved — applied by the payments service ✓
+          </Text>
+        ) : null}
+        <Button title="Save platform fee" onPress={saveFee} />
+      </Card>
+    </>
+  );
+
   return (
     <View style={{ flex: 1, backgroundColor: palette.background }}>
       <ScreenHeader
@@ -123,7 +198,11 @@ export default function AdminDashboardScreen({ navigation }: any) {
         onBack={() => navigation.goBack()}
       />
       <ScrollView
-        contentContainerStyle={{ padding: SPACING.md, gap: SPACING.md, paddingBottom: SPACING.xl }}
+        contentContainerStyle={{
+          padding: isDesktop ? SPACING.lg : SPACING.md,
+          gap: SPACING.md,
+          paddingBottom: SPACING.xl,
+        }}
       >
         <Card>
           <Text style={{ color: palette.textMuted, fontSize: 13 }}>
@@ -152,68 +231,17 @@ export default function AdminDashboardScreen({ navigation }: any) {
           <StatCard label="FAILED" value={String(failedTxs.length)} hint="On this device" />
         </View>
 
-        <SectionTitle title="Supported tokens" />
-        <Card style={{ gap: 6 }}>
-          {SUPPORTED_TOKENS.map((token) => {
-            const enabled = !adminConfig.disabledTokens.includes(token.symbol);
-            return (
-              <View
-                key={token.symbol}
-                style={{
-                  flexDirection: 'row',
-                  alignItems: 'center',
-                  gap: 12,
-                  paddingVertical: 8,
-                  borderBottomWidth: 1,
-                  borderBottomColor: palette.border,
-                }}
-              >
-                <TokenAvatar token={token} size={38} />
-                <View style={{ flex: 1 }}>
-                  <Text style={{ color: palette.text, fontWeight: '700' }}>
-                    {token.symbol} · {token.name}
-                  </Text>
-                  <Text style={{ color: palette.textMuted, fontSize: 12 }}>
-                    {shortAddress(token.mint, 6)} · {token.decimals} decimals ·{' '}
-                    {enabled ? 'enabled' : 'disabled'}
-                  </Text>
-                </View>
-                <Switch
-                  value={enabled}
-                  onValueChange={(v) => toggleToken(token.symbol, v)}
-                  trackColor={{ true: palette.primary }}
-                />
-              </View>
-            );
-          })}
-          <Text style={{ color: palette.textMuted, fontSize: 12 }}>
-            Only tokens passing liquidity/security checks are listed. USDC is
-            the settlement currency.
-          </Text>
-        </Card>
-
-        <SectionTitle title="Fee management" />
-        <Card style={{ gap: 12 }}>
-          <InfoRow label="Current platform fee" value={`${adminConfig.platformFeePct}%`} bold />
-          <AmountInput
-            label="New platform fee (%)"
-            keyboardType="decimal-pad"
-            value={feeInput}
-            onChangeText={(v) => {
-              setFeeInput(v);
-              setFeeSaved(false);
-            }}
-          />
-          {feeError ? (
-            <Text style={{ color: palette.danger, fontWeight: '700' }}>{feeError}</Text>
-          ) : null}
-          {feeSaved ? (
-            <Text style={{ color: palette.success, fontWeight: '700' }}>
-              Fee saved — applied by the payments service ✓
-            </Text>
-          ) : null}
-          <Button title="Save platform fee" onPress={saveFee} />
-        </Card>
+        {isDesktop ? (
+          <View style={{ flexDirection: 'row', gap: SPACING.lg, alignItems: 'flex-start' }}>
+            <View style={{ flex: 1, gap: SPACING.md }}>{tokensBlock}</View>
+            <View style={{ flex: 1, gap: SPACING.md }}>{feeBlock}</View>
+          </View>
+        ) : (
+          <>
+            {tokensBlock}
+            {feeBlock}
+          </>
+        )}
 
         <SectionTitle
           title="Liquidity monitoring"
